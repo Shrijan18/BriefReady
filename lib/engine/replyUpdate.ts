@@ -1,4 +1,5 @@
 import { addMissingTopicPoints, buildQuestions } from "./checklist";
+import { applyConflictAlerts } from "./conflicts";
 import { runQuoteCheck } from "./quoteCheck";
 import type {
   AIReplyResponse,
@@ -214,7 +215,8 @@ export function applyClientReply({
     updatedPoints.push(replyPoint);
   }
 
-  const withMissing = addMissingTopicPoints(updatedPoints);
+  const withConflicts = applyConflictAlerts(replyText, updatedPoints);
+  const withMissing = addMissingTopicPoints(withConflicts);
   const questions = buildQuestions(withMissing);
 
   const stillUnclear = withMissing.filter((p) => p.label === "unclear").length;

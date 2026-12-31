@@ -36,6 +36,10 @@ const EXAMPLES: Array<{ label: string; text: string }> = [
     label: "Hinglish request",
     text: "Bhai ek simple sa website chahiye mere coaching classes ke liye. Home, courses, fees aur contact page chahiye. Photos main bhej dunga. Shayad online admission form bhi chahiye, jaldi bana do.",
   },
+  {
+    label: "Request with a conflict",
+    text: "Hi, I need a one-page website for my clinic. Please make separate Home, About and Contact pages. Launch by 15 January, or maybe 28 January. I will send all the text, and please write the website text for us too.",
+  },
 ];
 
 interface UndoSnapshot {

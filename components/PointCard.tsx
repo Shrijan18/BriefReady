@@ -147,6 +147,11 @@ export function PointCard({
               <span>{cfg.text}</span>
             </span>
           )}
+          {point.conflictWith && point.conflictWith.length > 0 && (
+            <span className="rounded bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-800 border border-rose-200">
+              ⚡ Conflict
+            </span>
+          )}
           {point.source === "reply" && (
             <span className="rounded bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-800 border border-indigo-200">
               From the client&apos;s reply

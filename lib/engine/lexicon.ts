@@ -91,6 +91,8 @@ export const UNCERTAIN_PHRASES = [
   "lagbhag",
   "baad mein bataunga",
   "baad me batata hu",
+  "baad mein batata hu",
+  "baad me bataunga",
 ];
 
 export const VAGUE_ENTRIES: LexiconEntry[] = [

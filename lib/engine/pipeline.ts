@@ -1,4 +1,5 @@
 import { addMissingTopicPoints, buildQuestions } from "./checklist";
+import { applyConflictAlerts } from "./conflicts";
 import { runQuoteCheck } from "./quoteCheck";
 import type { AIResponse, AnalyseResult } from "./types";
 
@@ -8,7 +9,8 @@ import type { AIResponse, AnalyseResult } from "./types";
  */
 export function buildAnalyseResult(text: string, aiResponse: AIResponse): AnalyseResult {
   const checkedPoints = runQuoteCheck(text, aiResponse.points);
-  const allPoints = addMissingTopicPoints(checkedPoints);
+  const withConflicts = applyConflictAlerts(text, checkedPoints, aiResponse.conflicts);
+  const allPoints = addMissingTopicPoints(withConflicts);
   const questions = buildQuestions(allPoints);
 
   return {
