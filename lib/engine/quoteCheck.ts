@@ -138,13 +138,18 @@ function hasInventedNumberOrDate(statement: string, quote: string): boolean {
   return stmtTokens.some((token) => !quoteTokens.has(token));
 }
 
-const NEGATIVE_REGEX =
+export const NEGATIVE_REGEX =
   /\b(?:no|not|don't|dont|doesn't|doesnt|didn't|didnt|won't|wont|can't|cant|cannot|without|never|neither|nor|nahi|nahin|na|mat)\b/i;
+
+export function isNegativePoint(point: Pick<Point, "statement" | "quote">): boolean {
+  return NEGATIVE_REGEX.test(point.statement) || (point.quote ? NEGATIVE_REGEX.test(point.quote) : false);
+}
 
 function lostNegative(statement: string, quote: string): boolean {
   return NEGATIVE_REGEX.test(quote) && !NEGATIVE_REGEX.test(statement);
 }
 
+const SENTENCE_BREAK_REGEX = /[.!?\n]/;
 const CLAUSE_BREAK_REGEX = /[.!?\n;,]/;
 
 function getClauseBounds(text: string, start: number, end: number): { clauseStart: number; clauseEnd: number } {
@@ -154,22 +159,117 @@ function getClauseBounds(text: string, start: number, end: number): { clauseStar
   }
 
   let clauseEnd = end;
-  while (clauseEnd < text.length && !CLAUSE_BREAK_REGEX.test(text[clauseEnd])) {
-    clauseEnd++;
+  // Never cross sentence-ending punctuation even if the quote itself ends with it.
+  if (end > start && SENTENCE_BREAK_REGEX.test(text[end - 1])) {
+    clauseEnd = end - 1;
+  } else {
+    while (clauseEnd < text.length && !CLAUSE_BREAK_REGEX.test(text[clauseEnd])) {
+      clauseEnd++;
+    }
   }
 
   return { clauseStart, clauseEnd };
 }
 
 function findTrailingUncertainReason(text: string, end: number): string | null {
+  // Never cross sentence boundaries (. ! ? \n)
+  if (end > 0 && SENTENCE_BREAK_REGEX.test(text[end - 1])) {
+    return null;
+  }
   const after = text.slice(end);
   const leadingPunctuation = after.match(/^[\s,:-]*/)?.[0] ?? "";
+  if (SENTENCE_BREAK_REGEX.test(leadingPunctuation)) {
+    return null;
+  }
   const rest = after.slice(leadingPunctuation.length);
   if (!rest) return null;
 
   const uncertainInRest = findUncertainMatches(rest);
   const directFollow = uncertainInRest.find((m) => m.start === 0);
   return directFollow ? directFollow.reason : null;
+}
+
+export function stripTrailingPeriod(value: string): string {
+  return value.replace(/\.+$/, "").trim();
+}
+
+const LOGO_QUESTION =
+  "Do you have an existing logo, or should we design one? What style do you like?";
+
+const WORD_NUMBERS: Record<string, number> = {
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+};
+
+function detectMissingPageNamesQuestion(quote: string): string | undefined {
+  const countMatch = quote.match(
+    /\b(\d+|two|three|four|five|six|seven|eight|nine|ten)\s+pages?\b/i,
+  );
+  if (!countMatch) return undefined;
+
+  const rawCount = countMatch[1].toLowerCase();
+  const count = /^\d+$/.test(rawCount) ? Number(rawCount) : WORD_NUMBERS[rawCount];
+  if (!count || count < 2) return undefined;
+
+  // Match named pages like "a trainers page", "contact page", "home, menu and contact page"
+  const ignored = new Set([
+    "a",
+    "an",
+    "the",
+    "and",
+    "or",
+    "with",
+    "including",
+    "like",
+    "website",
+    "site",
+    "separate",
+    "different",
+    "main",
+    "total",
+    "some",
+    "few",
+    "many",
+    rawCount,
+  ]);
+
+  const named: string[] = [];
+  const pagePhraseRegex = /\b([a-z][a-z-]{1,20}(?:\s+[a-z][a-z-]{1,20})?)\s+page\b/gi;
+  let m: RegExpExecArray | null;
+  while ((m = pagePhraseRegex.exec(quote)) !== null) {
+    const cleaned = m[1]
+      .replace(/^(?:including|like|such as|with|and|or|a|an|the)\s+/i, "")
+      .replace(/^(?:a|an|the)\s+/i, "")
+      .trim();
+    if (!cleaned) continue;
+    if (ignored.has(cleaned.toLowerCase())) continue;
+    if (/^\d+$/.test(cleaned)) continue;
+    if (!named.includes(cleaned)) {
+      named.push(cleaned);
+    }
+  }
+
+  if (named.length >= 1 && named.length < count) {
+    return `You mentioned ${count} pages and named ${named.join(", ")}. What are the others?`;
+  }
+  return undefined;
+}
+
+function buildUncertainQuestion(topic: AISuggestedPoint["topic"], quote: string): string {
+  if (topic === "deadline") {
+    return "What is the latest date the site must be live?";
+  }
+  if (topic === "budget") {
+    return "What budget have you set for this project?";
+  }
+  return `You wrote "${stripTrailingPeriod(quote)}". Should we include this: yes or no?`;
 }
 
 function makeId(prefix: string, index: number): string {
@@ -218,11 +318,15 @@ export function runQuoteCheck(
     const vagueInQuote = findVagueMatches(match.quote);
     for (const v of vagueInQuote) {
       if (!reasons.includes(v.reason)) reasons.push(v.reason);
-      if (!question && v.question) question = v.question;
+      if (!question && v.question) {
+        question = /\blogo\b/i.test(match.quote) ? LOGO_QUESTION : v.question;
+      }
     }
 
+    let hasUncertain = false;
     const uncertainInQuote = findUncertainMatches(match.quote);
     for (const u of uncertainInQuote) {
+      hasUncertain = true;
       if (!reasons.includes(u.reason)) reasons.push(u.reason);
     }
 
@@ -231,12 +335,20 @@ export function runQuoteCheck(
     const clauseText = text.slice(clauseStart, clauseEnd);
     const uncertainInClause = findUncertainMatches(clauseText);
     for (const u of uncertainInClause) {
+      hasUncertain = true;
       if (!reasons.includes(u.reason)) reasons.push(u.reason);
     }
 
     const trailingReason = findTrailingUncertainReason(text, match.end);
-    if (trailingReason && !reasons.includes(trailingReason)) {
-      reasons.push(trailingReason);
+    if (trailingReason) {
+      hasUncertain = true;
+      if (!reasons.includes(trailingReason)) {
+        reasons.push(trailingReason);
+      }
+    }
+
+    if (hasUncertain && !question) {
+      question = buildUncertainQuestion(suggestion.topic, match.quote);
     }
 
     // Rule 6: Conflict check
@@ -247,6 +359,11 @@ export function runQuoteCheck(
 
     // Rule 7: Label decision
     const label: Label = reasons.length > 0 ? "unclear" : "confirmed";
+
+    // Rule 8: Page count with fewer named pages
+    if (label === "confirmed" && suggestion.topic === "pages") {
+      question = detectMissingPageNamesQuestion(match.quote);
+    }
 
     checked.push({
       id: makeId("pt", checked.length),
@@ -274,9 +391,10 @@ export function runQuoteCheck(
         vague.end <= p.end,
     );
     if (!isCovered) {
+      const isLogoVague = /^\s+logo\b/i.test(text.slice(vague.end));
       checked.push({
         id: makeId("vague", checked.length),
-        topic: vague.topic,
+        topic: isLogoVague ? "content_images" : vague.topic,
         statement: `Unclear wording: "${vague.matchedText}"`,
         label: "unclear",
         source,
@@ -284,7 +402,7 @@ export function runQuoteCheck(
         start: vague.start,
         end: vague.end,
         reasons: [vague.reason],
-        question: vague.question,
+        question: isLogoVague ? LOGO_QUESTION : vague.question,
         editedByUser: false,
       });
     }

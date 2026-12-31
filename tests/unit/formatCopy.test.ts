@@ -58,11 +58,27 @@ describe("formatCopy", () => {
     expect(out).not.toMatch(/[*#`]/);
   });
 
-  it("formats checklist with Confirmed items only", () => {
-    const out = formatChecklistForCopy(samplePoints);
+  it("formats checklist with Confirmed items only using empty boxes and Not included section", () => {
+    const withNegative: Point[] = [
+      ...samplePoints,
+      {
+        id: "5",
+        topic: "features",
+        statement: "No online payment",
+        label: "confirmed",
+        source: "request",
+        quote: "no online payment",
+        reasons: [],
+        editedByUser: false,
+      },
+    ];
+    const out = formatChecklistForCopy(withNegative);
     expect(out).toContain("To deliver:");
-    expect(out).toContain("Home and contact pages");
-    expect(out).not.toContain("Modern style");
+    expect(out).toContain("☐ Home and contact pages");
+    expect(out).toContain("Not included:");
+    expect(out).toContain("☐ No online payment");
+    expect(out).toContain("Added or edited by you:");
+    expect(out).toContain("☐ Modern style (Edited by you)");
     expect(out).not.toContain("To be confirmed");
   });
 

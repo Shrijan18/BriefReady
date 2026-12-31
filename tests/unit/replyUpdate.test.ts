@@ -269,6 +269,36 @@ describe("applyClientReply", () => {
     expect(userPoint?.statement).toBe("Minimalist white and gold (user note)");
     expect(userPoint?.source).toBe("user");
   });
+
+  it("#2: does not leak uncertain words across sentences in a client reply", () => {
+    const existingPoints = makeBakeryInitialPoints();
+    const replyText = "15 January. Shayad blog bhi chahiye.";
+
+    const updated = applyClientReply({
+      replyText,
+      existingPoints,
+      openQuestions: buildQuestions(existingPoints),
+      aiReply: {
+        answers: [
+          {
+            topic: "deadline",
+            statement: "Live by 15 January.",
+            quote: "15 January.",
+          },
+          {
+            topic: "pages",
+            statement: "Client wants a blog.",
+            quote: "Shayad blog bhi chahiye.",
+          },
+        ],
+      },
+    });
+
+    expect(updated.points.find((p) => p.topic === "deadline")?.label).toBe("confirmed");
+    expect(
+      updated.points.find((p) => p.topic === "pages" && p.source === "reply")?.label,
+    ).toBe("unclear");
+  });
 });
 
 describe("POST /api/reply", () => {

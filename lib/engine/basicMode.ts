@@ -133,6 +133,7 @@ export function runBasicMode(text: string): AnalyseResult {
       start: matchedSentence.start,
       end: matchedSentence.end,
       reasons: ["Found by simple word matching. Please check it."],
+      question: "Please check this yourself",
       editedByUser: false,
     });
   }

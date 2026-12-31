@@ -207,6 +207,88 @@ describe("runQuoteCheck", () => {
     expect(points.find((p) => p.quote?.toLowerCase() === "jaldi se")?.label).toBe("unclear");
   });
 
+  it("#2: does not leak uncertain words across sentence boundaries when quote ends with a full stop", () => {
+    const text = "Photos main bhej dunga. Shayad online admission form bhi chahiye.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "content_images",
+        statement: "Client will send photos.",
+        quote: "Photos main bhej dunga.",
+      },
+      {
+        topic: "features",
+        statement: "Client wants an online admission form.",
+        quote: "Shayad online admission form bhi chahiye.",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    const photos = points.find((p) => p.topic === "content_images");
+    const form = points.find((p) => p.topic === "features");
+    expect(photos?.label).toBe("confirmed");
+    expect(form?.label).toBe("unclear");
+  });
+
+  it("#5 & #7: removes trailing full stop in quoted questions and asks yes/no for uncertain non-deadline/budget points", () => {
+    const text = "Maybe a blog. Budget around 20000.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "pages",
+        statement: "Client wants a blog.",
+        quote: "Maybe a blog.",
+      },
+      {
+        topic: "budget",
+        statement: "Budget is around 20000.",
+        quote: "Budget around 20000.",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    const blog = points.find((p) => p.topic === "pages");
+    const budget = points.find((p) => p.topic === "budget");
+
+    expect(blog?.question).toBe('You wrote "Maybe a blog". Should we include this: yes or no?');
+    expect(budget?.question).toBe("What budget have you set for this project?");
+  });
+
+  it("#8: keeps page-count point Confirmed and asks about unnamed pages when count > named pages", () => {
+    const text =
+      "Website should have 5 pages including a trainers page and a contact page, no online payment.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "pages",
+        statement: "Website should have 5 pages including a trainers page and a contact page.",
+        quote: "Website should have 5 pages including a trainers page and a contact page",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    const pages = points.find((p) => p.topic === "pages");
+    expect(pages?.label).toBe("confirmed");
+    expect(pages?.question).toBe(
+      "You mentioned 5 pages and named trainers, contact. What are the others?",
+    );
+  });
+
+  it("#9: asks logo-specific style question for 'nice logo' instead of website style question", () => {
+    const text = "Need a nice logo too.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "content_images",
+        statement: "Client needs a nice logo.",
+        quote: "nice logo",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    const logo = points.find((p) => p.quote === "nice logo");
+    expect(logo?.label).toBe("unclear");
+    expect(logo?.question).toBe(
+      "Do you have an existing logo, or should we design one? What style do you like?",
+    );
+  });
+
   it("adds Unclear points for uncovered vague words and merges overlapping same-topic duplicates", () => {
     const text = "Need a modern website with Home page ASAP.";
     const suggested: AISuggestedPoint[] = [

@@ -18,6 +18,7 @@ describe("runBasicMode", () => {
     const pages = result.points.find((p) => p.topic === "pages");
     expect(pages?.label).toBe("unclear");
     expect(pages?.reasons).toContain("Found by simple word matching. Please check it.");
+    expect(pages?.question).toBe("Please check this yourself");
 
     const missing = result.points.filter((p) => p.label === "missing");
     expect(missing.length).toBeGreaterThan(0);

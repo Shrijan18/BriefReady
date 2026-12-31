@@ -1,3 +1,4 @@
+import { isNegativePoint } from "@/lib/engine/quoteCheck";
 import type { Label, Point, QuestionItem } from "@/lib/engine/types";
 import { TOPIC_LABELS, TOPIC_ORDER } from "@/lib/topics";
 
@@ -48,13 +49,19 @@ export function formatBriefForCopy(points: Point[]): string {
  * Formats the Deliverables Checklist (Confirmed points only) into plain text.
  */
 export function formatChecklistForCopy(points: Point[]): string {
-  const confirmed = points.filter((p) => p.label === "confirmed");
-  if (confirmed.length === 0) {
+  const confirmed = points.filter((p) => p.label === "confirmed" && !p.userMarkedConfirmed);
+  const userEditedOrAdded = points.filter(
+    (p) => p.source === "user" || p.editedByUser || p.userMarkedConfirmed,
+  );
+
+  if (confirmed.length === 0 && userEditedOrAdded.length === 0) {
     return "DELIVERABLES CHECKLIST\n\nNo confirmed deliverables yet.";
   }
 
-  const toDeliver = confirmed.filter((p) => p.topic === "pages" || p.topic === "features");
-  const agreedDetails = confirmed.filter(
+  const notIncluded = confirmed.filter((p) => isNegativePoint(p));
+  const included = confirmed.filter((p) => !isNegativePoint(p));
+  const toDeliver = included.filter((p) => p.topic === "pages" || p.topic === "features");
+  const agreedDetails = included.filter(
     (p) => p.topic !== "pages" && p.topic !== "features",
   );
 
@@ -62,16 +69,32 @@ export function formatChecklistForCopy(points: Point[]): string {
 
   if (toDeliver.length > 0) {
     lines.push("To deliver:");
-    toDeliver.forEach((p, idx) => {
-      lines.push(`${idx + 1}. ${p.statement}${pointTag(p)}`);
+    toDeliver.forEach((p) => {
+      lines.push(`☐ ${p.statement}${pointTag(p)}`);
     });
     lines.push("");
   }
 
   if (agreedDetails.length > 0) {
     lines.push("Content and other agreed details:");
-    agreedDetails.forEach((p, idx) => {
-      lines.push(`${idx + 1}. ${p.statement}${pointTag(p)}`);
+    agreedDetails.forEach((p) => {
+      lines.push(`☐ ${p.statement}${pointTag(p)}`);
+    });
+    lines.push("");
+  }
+
+  if (notIncluded.length > 0) {
+    lines.push("Not included:");
+    notIncluded.forEach((p) => {
+      lines.push(`☐ ${p.statement}${pointTag(p)}`);
+    });
+    lines.push("");
+  }
+
+  if (userEditedOrAdded.length > 0) {
+    lines.push("Added or edited by you:");
+    userEditedOrAdded.forEach((p) => {
+      lines.push(`☐ ${p.statement}${pointTag(p)}`);
     });
     lines.push("");
   }

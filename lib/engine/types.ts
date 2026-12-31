@@ -35,6 +35,8 @@ export const PointSchema = z.object({
   reasons: z.array(z.string()),
   question: z.string().optional(),
   editedByUser: z.boolean(),
+  originalStatement: z.string().optional(),
+  userMarkedConfirmed: z.boolean().optional(),
   conflictWith: z.array(z.string()).optional(),
 });
 export type Point = z.infer<typeof PointSchema>;

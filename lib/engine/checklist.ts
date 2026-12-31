@@ -141,7 +141,7 @@ export function buildQuestions(points: Point[]): QuestionItem[] {
   const candidates: QuestionItem[] = [];
 
   for (const point of points) {
-    if (point.label === "confirmed") continue;
+    if (point.label === "confirmed" && !point.question) continue;
 
     const isConflict = Boolean(point.conflictWith && point.conflictWith.length > 0);
     const priority = isConflict ? 0 : (TOPIC_PRIORITY.get(point.topic) ?? 13);
@@ -153,7 +153,8 @@ export function buildQuestions(points: Point[]): QuestionItem[] {
           TOPIC_MISSING_QUESTION.get(point.topic) ??
           `Could you share more details about ${point.topic.replace("_", " ")}?`;
       } else if (point.quote) {
-        question = `You mentioned "${point.quote}". What exactly should this include?`;
+        const cleanQuote = point.quote.replace(/\.+$/, "").trim();
+        question = `You mentioned "${cleanQuote}". What exactly should this include?`;
       } else {
         question =
           TOPIC_MISSING_QUESTION.get(point.topic) ??
