@@ -29,14 +29,24 @@ const TOPIC_KEYWORDS: Array<{ topic: Topic; label: string; patterns: RegExp[] }>
     patterns: [/\b(?:photos?|images?|pictures?|logo|videos?|media|pics)\b/i],
   },
   {
-    topic: "approval",
-    label: "Approval mentioned",
-    patterns: [/\b(?:approve|approval|sign\s*off|review|finalise|finalize)\b/i],
+    topic: "approver",
+    label: "Approver mentioned",
+    patterns: [/\b(?:approve|approval|sign\s*off|review)\b/i],
   },
   {
-    topic: "domain_hosting",
-    label: "Domain or hosting mentioned",
-    patterns: [/\b(?:domain|hosting|server|godaddy|namecheap|vercel|dns|\.com|\.in)\b/i],
+    topic: "definition_of_done",
+    label: "Completion criteria mentioned",
+    patterns: [/\b(?:finished|complete|done|finalise|finalize|deliver)\b/i],
+  },
+  {
+    topic: "domain",
+    label: "Domain mentioned",
+    patterns: [/\b(?:domain|godaddy|namecheap|dns|\.com|\.in)\b/i],
+  },
+  {
+    topic: "hosting",
+    label: "Hosting mentioned",
+    patterns: [/\b(?:hosting|server|vercel|aws|hostinger)\b/i],
   },
   {
     topic: "style",

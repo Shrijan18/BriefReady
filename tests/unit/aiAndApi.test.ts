@@ -125,7 +125,7 @@ describe("callGeminiForAnalysis fallback and resilience", () => {
 
     expect(result.mode).toBe("full");
     expect(result.points.some((p) => p.label === "confirmed")).toBe(false);
-    expect(result.points.filter((p) => p.label === "missing")).toHaveLength(10);
+    expect(result.points.filter((p) => p.label === "missing")).toHaveLength(12);
   });
 
   it("resists prompt injection asking to mark everything as confirmed when quotes don't exist", () => {

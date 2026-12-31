@@ -22,9 +22,55 @@ describe("checklist and questions", () => {
     const all = addMissingTopicPoints(initial);
     const missing = all.filter((p) => p.label === "missing");
 
-    expect(missing).toHaveLength(9);
+    expect(missing).toHaveLength(11);
     expect(missing.every((p) => p.statement === "To be confirmed")).toBe(true);
     expect(missing.find((p) => p.topic === "pages")).toBeUndefined();
+    expect(missing.find((p) => p.topic === "content_text")?.question).toBe(
+      "Who will provide the text for the site?",
+    );
+  });
+
+  it("combines approver+definition_of_done and domain+hosting when both are open, and asks singly when one is covered", () => {
+    const bothOpen = addMissingTopicPoints([]);
+    const combinedQuestions = buildQuestions(bothOpen);
+    expect(combinedQuestions.map((q) => q.question)).toContain(
+      "Who will approve the site, and what must work for you to call it finished?",
+    );
+    expect(combinedQuestions.map((q) => q.question)).toContain(
+      "Do you already have a domain name and hosting?",
+    );
+
+    const halfCovered: Point[] = [
+      {
+        id: "pt-approver",
+        topic: "approver",
+        statement: "Client's wife will approve it.",
+        label: "confirmed",
+        source: "reply",
+        quote: "My wife will approve it.",
+        reasons: [],
+        editedByUser: false,
+      },
+      {
+        id: "pt-domain",
+        topic: "domain",
+        statement: "Client already has a domain.",
+        label: "confirmed",
+        source: "reply",
+        quote: "Domain already hai.",
+        reasons: [],
+        editedByUser: false,
+      },
+    ];
+    const halfMissing = addMissingTopicPoints(halfCovered);
+    const halfQuestions = buildQuestions(halfMissing);
+
+    expect(halfQuestions.map((q) => q.question)).toContain(
+      "What must work for you to call the site finished?",
+    );
+    expect(halfQuestions.map((q) => q.question)).toContain("Do you already have hosting?");
+    expect(halfQuestions.map((q) => q.question)).not.toContain("Who will approve the site?");
+    expect(halfQuestions.map((q) => q.question)).not.toContain("Do you already have a domain name?");
   });
 
   it("orders conflict questions first, then priority table order, and deduplicates questions", () => {

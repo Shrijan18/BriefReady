@@ -25,7 +25,7 @@ export const CHECKLIST_TOPICS: ChecklistTopicConfig[] = [
   {
     topic: "content_text",
     priority: 4,
-    missingQuestion: "Who will provide the text for the site, and by when?",
+    missingQuestion: "Who will provide the text for the site?",
   },
   {
     topic: "content_images",
@@ -33,28 +33,38 @@ export const CHECKLIST_TOPICS: ChecklistTopicConfig[] = [
     missingQuestion: "Who will provide the photos and logo?",
   },
   {
-    topic: "approval",
+    topic: "approver",
     priority: 6,
-    missingQuestion: "Who will approve the site, and what must work for you to call it finished?",
+    missingQuestion: "Who will approve the site?",
   },
   {
-    topic: "domain_hosting",
+    topic: "definition_of_done",
     priority: 7,
-    missingQuestion: "Do you already have a domain name and hosting?",
+    missingQuestion: "What must work for you to call the site finished?",
+  },
+  {
+    topic: "domain",
+    priority: 8,
+    missingQuestion: "Do you already have a domain name?",
+  },
+  {
+    topic: "hosting",
+    priority: 9,
+    missingQuestion: "Do you already have hosting?",
   },
   {
     topic: "style",
-    priority: 8,
+    priority: 10,
     missingQuestion: "Can you share two or three websites whose style you like?",
   },
   {
     topic: "budget",
-    priority: 9,
+    priority: 11,
     missingQuestion: "What budget have you set for this project?",
   },
   {
     topic: "audience",
-    priority: 10,
+    priority: 12,
     missingQuestion: "Who is the site mainly for?",
   },
 ];
@@ -93,6 +103,40 @@ export function addMissingTopicPoints(points: Point[]): Point[] {
   return [...points, ...missingPoints];
 }
 
+function combinePairedQuestions(
+  items: QuestionItem[],
+  topicA: Topic,
+  topicB: Topic,
+  combinedQuestion: string,
+  combinedId: string,
+): QuestionItem[] {
+  const itemA = items.find((q) => q.topic === topicA && !q.isConflict);
+  const itemB = items.find((q) => q.topic === topicB && !q.isConflict);
+
+  if (!itemA || !itemB) {
+    return items;
+  }
+
+  const defaultA = TOPIC_MISSING_QUESTION.get(topicA);
+  const defaultB = TOPIC_MISSING_QUESTION.get(topicB);
+  if (itemA.question !== defaultA || itemB.question !== defaultB) {
+    return items;
+  }
+
+  const combined: QuestionItem = {
+    id: combinedId,
+    topic: topicA,
+    question: combinedQuestion,
+    priority: Math.min(itemA.priority, itemB.priority),
+    pointId: itemA.pointId,
+    isConflict: false,
+  };
+
+  return items
+    .filter((q) => q.id !== itemA.id && q.id !== itemB.id)
+    .concat(combined);
+}
+
 export function buildQuestions(points: Point[]): QuestionItem[] {
   const candidates: QuestionItem[] = [];
 
@@ -100,7 +144,7 @@ export function buildQuestions(points: Point[]): QuestionItem[] {
     if (point.label === "confirmed") continue;
 
     const isConflict = Boolean(point.conflictWith && point.conflictWith.length > 0);
-    const priority = isConflict ? 0 : (TOPIC_PRIORITY.get(point.topic) ?? 11);
+    const priority = isConflict ? 0 : (TOPIC_PRIORITY.get(point.topic) ?? 13);
 
     let question = point.question?.trim();
     if (!question) {
@@ -127,12 +171,27 @@ export function buildQuestions(points: Point[]): QuestionItem[] {
     });
   }
 
-  candidates.sort((a, b) => a.priority - b.priority);
+  let combined = combinePairedQuestions(
+    candidates,
+    "approver",
+    "definition_of_done",
+    "Who will approve the site, and what must work for you to call it finished?",
+    "q-paired-approval",
+  );
+  combined = combinePairedQuestions(
+    combined,
+    "domain",
+    "hosting",
+    "Do you already have a domain name and hosting?",
+    "q-paired-domain-hosting",
+  );
+
+  combined.sort((a, b) => a.priority - b.priority);
 
   // Deduplicate identical questions so the user never sees the same question twice
   const seen = new Set<string>();
   const unique: QuestionItem[] = [];
-  for (const item of candidates) {
+  for (const item of combined) {
     const key = item.question.toLowerCase().trim();
     if (seen.has(key)) continue;
     seen.add(key);

@@ -84,7 +84,8 @@ type Source = "request" | "reply" | "user" | "checklist";
 
 type Topic =
   | "deadline" | "pages" | "features" | "content_text" | "content_images"
-  | "approval" | "domain_hosting" | "style" | "budget" | "audience" | "other";
+  | "approver" | "definition_of_done" | "domain" | "hosting"
+  | "style" | "budget" | "audience" | "other";
 
 type Point = {
   id: string;
@@ -199,13 +200,18 @@ A topic is covered if at least one Confirmed or Unclear point has it. Every unco
 | 1 | deadline | What is the latest date the site must be live? |
 | 2 | pages | Which pages do you need? |
 | 3 | features | What should visitors be able to do on the site? |
-| 4 | content_text | Who will provide the text for the site, and by when? |
+| 4 | content_text | Who will provide the text for the site? |
 | 5 | content_images | Who will provide the photos and logo? |
-| 6 | approval | Who will approve the site, and what must work for you to call it finished? |
-| 7 | domain_hosting | Do you already have a domain name and hosting? |
-| 8 | style | Can you share two or three websites whose style you like? |
-| 9 | budget | What budget have you set for this project? |
-| 10 | audience | Who is the site mainly for? |
+| 6 | approver | Who will approve the site? |
+| 7 | definition_of_done | What must work for you to call the site finished? |
+| 8 | domain | Do you already have a domain name? |
+| 9 | hosting | Do you already have hosting? |
+| 10 | style | Can you share two or three websites whose style you like? |
+| 11 | budget | What budget have you set for this project? |
+| 12 | audience | Who is the site mainly for? |
+
+- When both `approver` and `definition_of_done` are open (and neither is a conflict), combine them into one question: "Who will approve the site, and what must work for you to call it finished?"
+- When both `domain` and `hosting` are open (and neither is a conflict), combine them into one question: "Do you already have a domain name and hosting?"
 
 - Conflict questions come first, then the table's order.
 - For an unclear point with no specific question, use: `You mentioned "{quote}". What exactly should this include?`
