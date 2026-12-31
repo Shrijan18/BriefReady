@@ -170,7 +170,8 @@ describe("runQuoteCheck", () => {
   });
 
   it("does not flag vague words inside greetings or thanks", () => {
-    const text = "Good morning! Have a nice day. Need a contact page.";
+    const text =
+      "Good morning! Good evening! Good afternoon! Have a nice day. Need a contact page.";
     const suggested: AISuggestedPoint[] = [
       {
         topic: "pages",
@@ -183,6 +184,27 @@ describe("runQuoteCheck", () => {
     expect(points).toHaveLength(1);
     expect(points[0].quote).toBe("contact page");
     expect(points[0].label).toBe("confirmed");
+  });
+
+  it("flags Hinglish vague and uncertain words as Unclear", () => {
+    const text = "Simple sa website chahiye, jaldi se. Shayad booking form bhi.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "style",
+        statement: "Client wants a simple style.",
+        quote: "Simple sa",
+      },
+      {
+        topic: "features",
+        statement: "Client wants a booking form.",
+        quote: "booking form",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    expect(points.find((p) => p.quote === "Simple sa")?.label).toBe("unclear");
+    expect(points.find((p) => p.quote === "booking form")?.label).toBe("unclear");
+    expect(points.find((p) => p.quote?.toLowerCase() === "jaldi se")?.label).toBe("unclear");
   });
 
   it("adds Unclear points for uncovered vague words and merges overlapping same-topic duplicates", () => {
