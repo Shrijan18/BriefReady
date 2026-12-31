@@ -71,8 +71,8 @@ Use current stable versions and check the official documentation for exact synta
 Environment variables, listed in `.env.example` with placeholder values:
 
 - `GEMINI_API_KEY`
-- `GEMINI_MODEL`, default `gemini-3.8-flash`
-- `GEMINI_FALLBACK_MODEL`, default `gemini-3.5-flash-lite`
+- `GEMINI_MODEL`, default `gemini-3.5-flash-lite`
+- `GEMINI_FALLBACK_MODEL`, default `gemini-3.8-flash`
 
 Confirm that both model names are available to my key before relying on them. If one isn't, tell me.
 
@@ -143,7 +143,7 @@ The system instruction must tell the model to:
 - Create one point per separate detail. Return an empty list if there are none.
 - Not report missing details. Our code does that.
 
-Try the main model once with a 20-second timeout. If it fails or returns invalid data, try the fallback model once. If that fails too, return basic mode. Set the route's maximum duration to cover both tries.
+Try the main model once with a 10-second timeout (using low thinking on `gemini-3.5-flash-lite`). If it fails or returns invalid data, try the fallback model once with a 15-second timeout (so both tries together take at most 25 seconds). If that fails too, return basic mode. Set the route's maximum duration to cover both tries.
 
 ### Basic mode
 

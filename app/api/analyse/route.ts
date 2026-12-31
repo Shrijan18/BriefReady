@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { callGeminiForAnalysis } from "@/lib/ai/gemini";
+import { callGeminiForAnalysisWithMeta } from "@/lib/ai/gemini";
 import { runBasicMode } from "@/lib/engine/basicMode";
 import { buildAnalyseResult } from "@/lib/engine/pipeline";
 import { redactSensitiveInfo } from "@/lib/engine/redact";
 import { AnalyseRequestSchema } from "@/lib/engine/types";
 import { checkRateLimit } from "@/lib/rateLimit";
 
-export const maxDuration = 60;
+export const maxDuration = 30;
 
 const MIN_CHARS = 20;
 const MAX_CHARS = 6000;
@@ -20,6 +20,7 @@ function getClientIp(request: NextRequest): string {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  const startMs = Date.now();
   const ip = getClientIp(request);
   const rate = checkRateLimit(ip);
   if (!rate.allowed) {
@@ -62,10 +63,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // Never log client text.
   const safeText = redactSensitiveInfo(parsed.data.text);
 
-  const aiResponse = await callGeminiForAnalysis(safeText);
+  const { response: aiResponse, modelUsed } = await callGeminiForAnalysisWithMeta(safeText);
+  const elapsedMs = Date.now() - startMs;
+
   if (!aiResponse) {
+    console.info(`[analyse] model=none mode=basic durationMs=${elapsedMs}`);
     return NextResponse.json(runBasicMode(safeText));
   }
 
+  console.info(`[analyse] model=${modelUsed} mode=full durationMs=${elapsedMs}`);
   return NextResponse.json(buildAnalyseResult(safeText, aiResponse));
 }

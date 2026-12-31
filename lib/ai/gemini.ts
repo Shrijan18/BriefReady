@@ -1,9 +1,10 @@
-import { GoogleGenAI, Type, type Schema } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, Type, type Schema } from "@google/genai";
 import { AIResponseSchema, type AIResponse } from "@/lib/engine/types";
 
-const DEFAULT_MODEL = "gemini-3.8-flash";
-const DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite";
-const MODEL_TIMEOUT_MS = 20_000;
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+const DEFAULT_FALLBACK_MODEL = "gemini-3.8-flash";
+const PRIMARY_TIMEOUT_MS = 10_000;
+const FALLBACK_TIMEOUT_MS = 15_000;
 
 export const ANALYSE_SYSTEM_INSTRUCTION = `You extract project details from a client's website request.
 
@@ -71,6 +72,7 @@ function createDefaultClient(apiKey: string): GeminiClient {
   const ai = new GoogleGenAI({ apiKey });
   return {
     async generateJson(model: string, text: string, signal: AbortSignal): Promise<unknown> {
+      const useLowThinking = model.includes("flash-lite");
       const response = await ai.models.generateContent({
         model,
         contents: text,
@@ -78,6 +80,7 @@ function createDefaultClient(apiKey: string): GeminiClient {
           systemInstruction: ANALYSE_SYSTEM_INSTRUCTION,
           responseMimeType: "application/json",
           responseSchema: RESPONSE_SCHEMA,
+          ...(useLowThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
           abortSignal: signal,
         },
       });
@@ -114,32 +117,50 @@ export interface CallGeminiOptions {
   primaryModel?: string;
   fallbackModel?: string;
   timeoutMs?: number;
+  fallbackTimeoutMs?: number;
   client?: GeminiClient;
 }
 
-export async function callGeminiForAnalysis(
+export interface GeminiAnalysisOutcome {
+  response: AIResponse | null;
+  modelUsed: string | null;
+}
+
+export async function callGeminiForAnalysisWithMeta(
   text: string,
   options: CallGeminiOptions = {},
-): Promise<AIResponse | null> {
+): Promise<GeminiAnalysisOutcome> {
   const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY;
   if (!options.client && (!apiKey || apiKey.trim().length === 0)) {
-    return null;
+    return { response: null, modelUsed: null };
   }
 
   const client = options.client ?? createDefaultClient(apiKey!);
   const primaryModel = options.primaryModel ?? (process.env.GEMINI_MODEL || DEFAULT_MODEL);
   const fallbackModel =
     options.fallbackModel ?? (process.env.GEMINI_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL);
-  const timeoutMs = options.timeoutMs ?? MODEL_TIMEOUT_MS;
+  const primaryTimeoutMs = options.timeoutMs ?? PRIMARY_TIMEOUT_MS;
+  const fallbackTimeoutMs = options.fallbackTimeoutMs ?? options.timeoutMs ?? FALLBACK_TIMEOUT_MS;
 
-  const primaryResult = await tryModelOnce(client, primaryModel, text, timeoutMs);
+  const primaryResult = await tryModelOnce(client, primaryModel, text, primaryTimeoutMs);
   if (primaryResult) {
-    return primaryResult;
+    return { response: primaryResult, modelUsed: primaryModel };
   }
 
   if (fallbackModel && fallbackModel !== primaryModel) {
-    return await tryModelOnce(client, fallbackModel, text, timeoutMs);
+    const fallbackResult = await tryModelOnce(client, fallbackModel, text, fallbackTimeoutMs);
+    if (fallbackResult) {
+      return { response: fallbackResult, modelUsed: fallbackModel };
+    }
   }
 
-  return null;
+  return { response: null, modelUsed: null };
+}
+
+export async function callGeminiForAnalysis(
+  text: string,
+  options: CallGeminiOptions = {},
+): Promise<AIResponse | null> {
+  const outcome = await callGeminiForAnalysisWithMeta(text, options);
+  return outcome.response;
 }
