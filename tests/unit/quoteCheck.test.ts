@@ -1,0 +1,257 @@
+import { describe, expect, it } from "vitest";
+import {
+  enforceConfirmedHasQuote,
+  runQuoteCheck,
+} from "@/lib/engine/quoteCheck";
+import type { AISuggestedPoint, Point } from "@/lib/engine/types";
+
+describe("runQuoteCheck", () => {
+  it("removes points with an invented quote not in the text", () => {
+    const text = "Need a website for my bakery with Home and Menu pages.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "budget",
+        statement: "Budget is ₹50,000.",
+        quote: "budget is 50000",
+      },
+      {
+        topic: "pages",
+        statement: "Client wants Home and Menu pages.",
+        quote: "Home and Menu pages",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    expect(points).toHaveLength(1);
+    expect(points[0].topic).toBe("pages");
+    expect(points[0].label).toBe("confirmed");
+  });
+
+  it("does not match a quote inside a longer word (word boundaries)", () => {
+    const text = "We want a smart website for our shop.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "features",
+        statement: "Site is about art.",
+        quote: "art",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    expect(points.find((p) => p.quote === "art")).toBeUndefined();
+  });
+
+  it("normalizes curly quotes, dashes, extra spaces, and capitals while storing exact original slice", () => {
+    const text = "We need a  “Bakery\u2014Shop”   page  for orders.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "pages",
+        statement: "Client needs a Bakery Shop page for orders.",
+        quote: '"bakery-shop" page',
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    expect(points).toHaveLength(1);
+    expect(points[0].label).toBe("confirmed");
+    expect(points[0].quote).toBe("“Bakery\u2014Shop”   page");
+    expect(text.slice(points[0].start, points[0].end)).toBe(points[0].quote);
+  });
+
+  it("tracks exact UTF-16 indices when emojis appear before the quote", () => {
+    const text = "🎂🍰 Need Home, menu and contact page.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "pages",
+        statement: "Client wants Home, menu and contact page.",
+        quote: "Home, menu and contact page",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    expect(points).toHaveLength(1);
+    expect(points[0].quote).toBe("Home, menu and contact page");
+    expect(text.slice(points[0].start, points[0].end)).toBe("Home, menu and contact page");
+  });
+
+  it("replaces statement with client's exact words if AI invents a number or date", () => {
+    const text = "Need pages for my bakery and launch next month.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "pages",
+        statement: "Client wants 5 pages for the bakery.",
+        quote: "pages for my bakery",
+      },
+      {
+        topic: "deadline",
+        statement: "Launch by 15 January 2027.",
+        quote: "launch next month",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    const pagesPoint = points.find((p) => p.topic === "pages");
+    const deadlinePoint = points.find((p) => p.topic === "deadline");
+
+    expect(pagesPoint?.statement).toBe("pages for my bakery");
+    expect(deadlinePoint?.statement).toBe("launch next month");
+  });
+
+  it("replaces statement with client's exact words if a negative in the quote is lost", () => {
+    const text = "Please build a contact page. No online payment needed. Login nahi chahiye.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "features",
+        statement: "Online payment feature.",
+        quote: "No online payment needed",
+      },
+      {
+        topic: "features",
+        statement: "Client wants user login.",
+        quote: "Login nahi chahiye",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    expect(points.every((p) => p.statement === p.quote)).toBe(true);
+  });
+
+  it("marks point Unclear when 'maybe' is cut out of the quote or 'if possible' follows a comma", () => {
+    const text = "maybe a blog, and a contact page. WhatsApp button, if possible.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "pages",
+        statement: "Client wants a blog.",
+        quote: "a blog",
+      },
+      {
+        topic: "pages",
+        statement: "Client wants a contact page.",
+        quote: "a contact page",
+      },
+      {
+        topic: "features",
+        statement: "Client wants a WhatsApp button.",
+        quote: "WhatsApp button",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    const blog = points.find((p) => p.quote === "a blog");
+    const contact = points.find((p) => p.quote === "a contact page");
+    const whatsapp = points.find((p) => p.quote === "WhatsApp button");
+
+    expect(blog?.label).toBe("unclear");
+    expect(contact?.label).toBe("confirmed");
+    expect(whatsapp?.label).toBe("unclear");
+  });
+
+  it("does not mark a point Unclear for a vague word outside its own quote", () => {
+    const text = "I need a modern website with a contact page.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "style",
+        statement: "Client wants a modern style.",
+        quote: "modern",
+      },
+      {
+        topic: "pages",
+        statement: "Client wants a contact page.",
+        quote: "contact page",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    const style = points.find((p) => p.quote === "modern");
+    const contact = points.find((p) => p.quote === "contact page");
+
+    expect(style?.label).toBe("unclear");
+    expect(contact?.label).toBe("confirmed");
+  });
+
+  it("does not flag vague words inside greetings or thanks", () => {
+    const text = "Good morning! Have a nice day. Need a contact page.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "pages",
+        statement: "Client wants a contact page.",
+        quote: "contact page",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    expect(points).toHaveLength(1);
+    expect(points[0].quote).toBe("contact page");
+    expect(points[0].label).toBe("confirmed");
+  });
+
+  it("adds Unclear points for uncovered vague words and merges overlapping same-topic duplicates", () => {
+    const text = "Need a modern website with Home page ASAP.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "pages",
+        statement: "Client wants a Home page.",
+        quote: "Home page",
+      },
+      {
+        topic: "pages",
+        statement: "Home page needed.",
+        quote: "Home page",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    const pagePoints = points.filter((p) => p.topic === "pages");
+    expect(pagePoints).toHaveLength(1);
+    expect(pagePoints[0].label).toBe("confirmed");
+
+    const modern = points.find((p) => p.quote?.toLowerCase() === "modern");
+    const asap = points.find((p) => p.quote?.toLowerCase() === "asap");
+    expect(modern?.label).toBe("unclear");
+    expect(asap?.label).toBe("unclear");
+  });
+});
+
+describe("enforceConfirmedHasQuote", () => {
+  it("never allows a confirmed point without a matching quote in the text", () => {
+    const text = "Need a contact page.";
+    const badPoints: Point[] = [
+      {
+        id: "1",
+        topic: "pages",
+        statement: "Client wants a contact page.",
+        label: "confirmed",
+        source: "request",
+        quote: "contact page",
+        start: 7,
+        end: 19,
+        reasons: [],
+        editedByUser: false,
+      },
+      {
+        id: "2",
+        topic: "budget",
+        statement: "Budget is 50000.",
+        label: "confirmed",
+        source: "request",
+        quote: "invented quote",
+        reasons: [],
+        editedByUser: false,
+      },
+      {
+        id: "3",
+        topic: "deadline",
+        statement: "By Friday",
+        label: "confirmed",
+        source: "request",
+        reasons: [],
+        editedByUser: false,
+      },
+    ];
+
+    const guarded = enforceConfirmedHasQuote(text, badPoints);
+    expect(guarded.find((p) => p.id === "1")?.label).toBe("confirmed");
+    expect(guarded.find((p) => p.id === "2")?.label).toBe("unclear");
+    expect(guarded.find((p) => p.id === "3")?.label).toBe("unclear");
+  });
+});
