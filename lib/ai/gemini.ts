@@ -3,8 +3,10 @@ import { AIResponseSchema, type AIResponse } from "@/lib/engine/types";
 
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_FALLBACK_MODEL = "gemini-3.8-flash";
-const PRIMARY_TIMEOUT_MS = 10_000;
-const FALLBACK_TIMEOUT_MS = 15_000;
+const PRIMARY_TIMEOUT_MS = 8_500;
+const RETRY_DELAY_MS = 1_000;
+const FALLBACK_TIMEOUT_MS = 13_500;
+const TOTAL_BUDGET_MS = 24_500;
 
 export const ANALYSE_SYSTEM_INSTRUCTION = `You extract project details from a client's website request.
 
@@ -17,7 +19,7 @@ Rules you must follow:
 6. Create one point per separate detail. Return an empty points list if there are none.
 7. Do not report missing details. Our code handles missing details.`;
 
-const RESPONSE_SCHEMA: Schema = {
+export const RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
     isWebsiteProject: { type: Type.BOOLEAN },
@@ -65,21 +67,33 @@ const RESPONSE_SCHEMA: Schema = {
 };
 
 export interface GeminiClient {
-  generateJson: (model: string, text: string, signal: AbortSignal) => Promise<unknown>;
+  generateJson: (
+    model: string,
+    text: string,
+    signal: AbortSignal,
+    systemInstruction?: string,
+    schema?: Schema,
+  ) => Promise<unknown>;
 }
 
-function createDefaultClient(apiKey: string): GeminiClient {
+export function createDefaultGeminiClient(apiKey: string): GeminiClient {
   const ai = new GoogleGenAI({ apiKey });
   return {
-    async generateJson(model: string, text: string, signal: AbortSignal): Promise<unknown> {
+    async generateJson(
+      model: string,
+      text: string,
+      signal: AbortSignal,
+      systemInstruction: string = ANALYSE_SYSTEM_INSTRUCTION,
+      schema: Schema = RESPONSE_SCHEMA,
+    ): Promise<unknown> {
       const useLowThinking = model.includes("flash-lite");
       const response = await ai.models.generateContent({
         model,
         contents: text,
         config: {
-          systemInstruction: ANALYSE_SYSTEM_INSTRUCTION,
+          systemInstruction,
           responseMimeType: "application/json",
-          responseSchema: RESPONSE_SCHEMA,
+          responseSchema: schema,
           ...(useLowThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
           abortSignal: signal,
         },
@@ -93,20 +107,55 @@ function createDefaultClient(apiKey: string): GeminiClient {
   };
 }
 
-async function tryModelOnce(
+interface AttemptResult<T> {
+  data: T | null;
+  status?: number | string;
+  isDailyLimit?: boolean;
+}
+
+function extractErrorInfo(err: unknown): { status: number | string; isDailyLimit: boolean } {
+  if (typeof err === "object" && err !== null) {
+    const record = err as Record<string, unknown>;
+    const rawStatus = record.status ?? record.code ?? record.name;
+    const status =
+      typeof rawStatus === "number" || typeof rawStatus === "string" ? rawStatus : "error";
+    const message = typeof record.message === "string" ? record.message : "";
+    const isDailyLimit = /daily|per[\s_-]*day|rpd|requests_per_day/i.test(message);
+    return { status, isDailyLimit };
+  }
+  return { status: "error", isDailyLimit: false };
+}
+
+function shouldRetryMainModel(attempt: AttemptResult<unknown>): boolean {
+  if (attempt.isDailyLimit) return false;
+  return attempt.status === 429 || attempt.status === 503;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function tryModelOnce<T>(
   client: GeminiClient,
   model: string,
   text: string,
   timeoutMs: number,
-): Promise<AIResponse | null> {
+  parse: (raw: unknown) => T | null,
+  systemInstruction?: string,
+  schema?: Schema,
+): Promise<AttemptResult<T>> {
+  if (timeoutMs <= 0) {
+    return { data: null, status: "timeout" };
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const raw = await client.generateJson(model, text, controller.signal);
-    const parsed = AIResponseSchema.safeParse(raw);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
+    const raw = await client.generateJson(model, text, controller.signal, systemInstruction, schema);
+    const parsed = parse(raw);
+    return parsed ? { data: parsed } : { data: null, status: "invalid_json" };
+  } catch (err) {
+    const info = extractErrorInfo(err);
+    return { data: null, status: info.status, isDailyLimit: info.isDailyLimit };
   } finally {
     clearTimeout(timer);
   }
@@ -118,43 +167,105 @@ export interface CallGeminiOptions {
   fallbackModel?: string;
   timeoutMs?: number;
   fallbackTimeoutMs?: number;
+  retryDelayMs?: number;
+  totalBudgetMs?: number;
   client?: GeminiClient;
+  systemInstruction?: string;
+  schema?: Schema;
 }
 
-export interface GeminiAnalysisOutcome {
-  response: AIResponse | null;
+export interface GeminiOutcome<T> {
+  response: T | null;
   modelUsed: string | null;
+  errorStatus?: number | string;
+}
+
+export async function callGeminiStructuredWithMeta<T>(
+  text: string,
+  parse: (raw: unknown) => T | null,
+  options: CallGeminiOptions = {},
+): Promise<GeminiOutcome<T>> {
+  const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY;
+  if (!options.client && (!apiKey || apiKey.trim().length === 0)) {
+    return { response: null, modelUsed: null, errorStatus: "missing_key" };
+  }
+
+  const client = options.client ?? createDefaultGeminiClient(apiKey!);
+  const primaryModel = options.primaryModel ?? (process.env.GEMINI_MODEL || DEFAULT_MODEL);
+  const fallbackModel =
+    options.fallbackModel ?? (process.env.GEMINI_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL);
+
+  const primaryTimeoutMs = options.timeoutMs ?? PRIMARY_TIMEOUT_MS;
+  const fallbackTimeoutMs = options.fallbackTimeoutMs ?? options.timeoutMs ?? FALLBACK_TIMEOUT_MS;
+  const retryDelayMs = options.retryDelayMs ?? RETRY_DELAY_MS;
+  const totalBudgetMs = options.totalBudgetMs ?? TOTAL_BUDGET_MS;
+  const deadline = Date.now() + totalBudgetMs;
+
+  const remaining = () => Math.max(0, deadline - Date.now());
+
+  const firstTry = await tryModelOnce(
+    client,
+    primaryModel,
+    text,
+    Math.min(primaryTimeoutMs, remaining()),
+    parse,
+    options.systemInstruction,
+    options.schema,
+  );
+  if (firstTry.data) {
+    return { response: firstTry.data, modelUsed: primaryModel };
+  }
+
+  let lastStatus = firstTry.status;
+
+  if (shouldRetryMainModel(firstTry) && remaining() > retryDelayMs + 500) {
+    await sleep(retryDelayMs);
+    const retryTry = await tryModelOnce(
+      client,
+      primaryModel,
+      text,
+      Math.min(primaryTimeoutMs, remaining()),
+      parse,
+      options.systemInstruction,
+      options.schema,
+    );
+    if (retryTry.data) {
+      return { response: retryTry.data, modelUsed: primaryModel };
+    }
+    lastStatus = retryTry.status ?? lastStatus;
+  }
+
+  if (fallbackModel && fallbackModel !== primaryModel && remaining() > 500) {
+    const fallbackTry = await tryModelOnce(
+      client,
+      fallbackModel,
+      text,
+      Math.min(fallbackTimeoutMs, remaining()),
+      parse,
+      options.systemInstruction,
+      options.schema,
+    );
+    if (fallbackTry.data) {
+      return { response: fallbackTry.data, modelUsed: fallbackModel, errorStatus: lastStatus };
+    }
+    lastStatus = fallbackTry.status ?? lastStatus;
+  }
+
+  return { response: null, modelUsed: null, errorStatus: lastStatus };
 }
 
 export async function callGeminiForAnalysisWithMeta(
   text: string,
   options: CallGeminiOptions = {},
-): Promise<GeminiAnalysisOutcome> {
-  const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY;
-  if (!options.client && (!apiKey || apiKey.trim().length === 0)) {
-    return { response: null, modelUsed: null };
-  }
-
-  const client = options.client ?? createDefaultClient(apiKey!);
-  const primaryModel = options.primaryModel ?? (process.env.GEMINI_MODEL || DEFAULT_MODEL);
-  const fallbackModel =
-    options.fallbackModel ?? (process.env.GEMINI_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL);
-  const primaryTimeoutMs = options.timeoutMs ?? PRIMARY_TIMEOUT_MS;
-  const fallbackTimeoutMs = options.fallbackTimeoutMs ?? options.timeoutMs ?? FALLBACK_TIMEOUT_MS;
-
-  const primaryResult = await tryModelOnce(client, primaryModel, text, primaryTimeoutMs);
-  if (primaryResult) {
-    return { response: primaryResult, modelUsed: primaryModel };
-  }
-
-  if (fallbackModel && fallbackModel !== primaryModel) {
-    const fallbackResult = await tryModelOnce(client, fallbackModel, text, fallbackTimeoutMs);
-    if (fallbackResult) {
-      return { response: fallbackResult, modelUsed: fallbackModel };
-    }
-  }
-
-  return { response: null, modelUsed: null };
+): Promise<GeminiOutcome<AIResponse>> {
+  return callGeminiStructuredWithMeta(
+    text,
+    (raw) => {
+      const parsed = AIResponseSchema.safeParse(raw);
+      return parsed.success ? parsed.data : null;
+    },
+    options,
+  );
 }
 
 export async function callGeminiForAnalysis(

@@ -63,14 +63,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // Never log client text.
   const safeText = redactSensitiveInfo(parsed.data.text);
 
-  const { response: aiResponse, modelUsed } = await callGeminiForAnalysisWithMeta(safeText);
+  const { response: aiResponse, modelUsed, errorStatus } =
+    await callGeminiForAnalysisWithMeta(safeText);
   const elapsedMs = Date.now() - startMs;
+  const statusTag = errorStatus !== undefined ? ` errorStatus=${errorStatus}` : "";
 
   if (!aiResponse) {
-    console.info(`[analyse] model=none mode=basic durationMs=${elapsedMs}`);
+    console.info(`[analyse] model=none mode=basic durationMs=${elapsedMs}${statusTag}`);
     return NextResponse.json(runBasicMode(safeText));
   }
 
-  console.info(`[analyse] model=${modelUsed} mode=full durationMs=${elapsedMs}`);
+  console.info(`[analyse] model=${modelUsed} mode=full durationMs=${elapsedMs}${statusTag}`);
   return NextResponse.json(buildAnalyseResult(safeText, aiResponse));
 }
