@@ -334,4 +334,71 @@ describe("POST /api/reply", () => {
     expect(data.mode).toBe("unavailable");
     expect(data.points).toHaveLength(existingPoints.length);
   });
+
+  it("#3: re-runs full review on original message when previousMode is basic, preserving user edits", async () => {
+    vi.spyOn(geminiModule, "callGeminiForAnalysisWithMeta").mockResolvedValue({
+      response: {
+        isWebsiteProject: true,
+        points: [
+          { topic: "pages", statement: "Home and menu pages.", quote: "Home and menu" },
+        ],
+        conflicts: [],
+      },
+      modelUsed: "gemini-3.5-flash-lite",
+    });
+
+    vi.spyOn(geminiModule, "callGeminiForReplyWithMeta").mockResolvedValue({
+      response: {
+        answers: [
+          { topic: "deadline", statement: "Live by 15 January.", quote: "15 January." },
+        ],
+      },
+      modelUsed: "gemini-3.5-flash-lite",
+    });
+
+    const basicPoints: Point[] = [
+      {
+        id: "basic-kw-pages",
+        topic: "pages",
+        statement: 'Pages mentioned: "Home and menu"',
+        label: "unclear",
+        source: "request",
+        quote: "Home and menu",
+        reasons: ["Found by simple word matching. Please check it."],
+        question: "Please check this yourself",
+        editedByUser: false,
+      },
+      {
+        id: "user-1",
+        topic: "budget",
+        statement: "Client said ₹30k on call",
+        label: "unclear",
+        source: "user",
+        reasons: ["Added by you"],
+        editedByUser: true,
+      },
+    ];
+
+    const req = new NextRequest("http://localhost:3000/api/reply", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "3.3.3.3" },
+      body: JSON.stringify({
+        originalText: "Need Home and menu pages for my bakery.",
+        replyText: "15 January.",
+        previousMode: "basic",
+        openQuestions: [],
+        existingPoints: basicPoints,
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { mode: string; upgradedFromBasic?: boolean; points: Point[] };
+    expect(data.mode).toBe("full");
+    expect(data.upgradedFromBasic).toBe(true);
+    expect(data.points.some((p) => p.id.startsWith("basic-"))).toBe(false);
+    expect(data.points.find((p) => p.topic === "pages")?.label).toBe("confirmed");
+    expect(data.points.find((p) => p.topic === "deadline")?.label).toBe("confirmed");
+    expect(data.points.find((p) => p.id === "user-1")?.statement).toBe("Client said ₹30k on call");
+  });
 });

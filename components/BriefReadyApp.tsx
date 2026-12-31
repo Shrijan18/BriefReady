@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { OriginalMessagePanel } from "@/components/OriginalMessagePanel";
 import { PointCard } from "@/components/PointCard";
+import { isNegativePoint } from "@/lib/engine/quoteCheck";
 import { redactSensitiveInfo } from "@/lib/engine/redact";
 import type {
   AnalyseResult,
@@ -418,6 +419,7 @@ export function BriefReadyApp() {
         body: JSON.stringify({
           originalText: maskedOriginal,
           replyText: maskedReply,
+          previousMode: result.mode,
           openQuestions: questions,
           existingPoints: result.points,
         }),
@@ -455,7 +457,11 @@ export function BriefReadyApp() {
         questions,
         lastReplyText,
       });
-      setResult({ ...result, points: data.points });
+      setResult({
+        ...result,
+        mode: data.upgradedFromBasic ? "full" : result.mode,
+        points: data.points,
+      });
       setQuestions(data.questions);
       setLastReplyText(replyDraft);
       setReplyDraft("");
@@ -483,20 +489,33 @@ export function BriefReadyApp() {
     setStatusAnnouncement("Reverted client reply update.");
   }
 
-  // Counts for summary
-  const confirmedCount = result?.points.filter((p) => p.label === "confirmed").length ?? 0;
+  // Counts for summary (user-edited / marked-confirmed items do not count as client-confirmed)
+  const clientConfirmedPoints =
+    result?.points.filter(
+      (p) =>
+        p.label === "confirmed" &&
+        !p.userMarkedConfirmed &&
+        !p.editedByUser &&
+        p.source !== "user",
+    ) ?? [];
+  const confirmedCount = clientConfirmedPoints.length;
   const unclearCount = result?.points.filter((p) => p.label === "unclear").length ?? 0;
   const missingCount = result?.points.filter((p) => p.label === "missing").length ?? 0;
   const noProjectDetails =
     result !== null && confirmedCount === 0 && unclearCount === 0;
 
-  const confirmedPoints = result?.points.filter((p) => p.label === "confirmed") ?? [];
-  const toDeliverPoints = confirmedPoints.filter(
+  const notIncludedPoints = clientConfirmedPoints.filter((p) => isNegativePoint(p));
+  const includedConfirmedPoints = clientConfirmedPoints.filter((p) => !isNegativePoint(p));
+  const toDeliverPoints = includedConfirmedPoints.filter(
     (p) => p.topic === "pages" || p.topic === "features",
   );
-  const agreedDetailPoints = confirmedPoints.filter(
+  const agreedDetailPoints = includedConfirmedPoints.filter(
     (p) => p.topic !== "pages" && p.topic !== "features",
   );
+  const userAddedOrEditedPoints =
+    result?.points.filter(
+      (p) => p.source === "user" || p.editedByUser || p.userMarkedConfirmed,
+    ) ?? [];
 
   const visibleQuestions = showAllQuestions ? questions : questions.slice(0, 7);
 
@@ -926,7 +945,7 @@ export function BriefReadyApp() {
               {/* CHECKLIST TAB */}
               {activeTab === "checklist" && (
                 <div className="space-y-5">
-                  {confirmedPoints.length === 0 ? (
+                  {clientConfirmedPoints.length === 0 && userAddedOrEditedPoints.length === 0 ? (
                     <div className="rounded-lg border border-slate-200 bg-white p-6 text-center">
                       <p className="text-sm font-medium text-slate-800">
                         No confirmed deliverables yet.
@@ -947,10 +966,8 @@ export function BriefReadyApp() {
                               <li key={p.id} className="flex items-start gap-2.5 text-sm text-slate-900">
                                 <span
                                   aria-hidden="true"
-                                  className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-emerald-300 bg-emerald-50 text-[10px] font-bold text-emerald-800"
-                                >
-                                  ✓
-                                </span>
+                                  className="mt-0.5 inline-block h-4 w-4 shrink-0 rounded border-2 border-slate-400 bg-white"
+                                />
                                 <span>{p.statement}</span>
                               </li>
                             ))}
@@ -968,11 +985,58 @@ export function BriefReadyApp() {
                               <li key={p.id} className="flex items-start gap-2.5 text-sm text-slate-900">
                                 <span
                                   aria-hidden="true"
-                                  className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-emerald-300 bg-emerald-50 text-[10px] font-bold text-emerald-800"
-                                >
-                                  ✓
-                                </span>
+                                  className="mt-0.5 inline-block h-4 w-4 shrink-0 rounded border-2 border-slate-400 bg-white"
+                                />
                                 <span>{p.statement}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {notIncludedPoints.length > 0 && (
+                        <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-2.5">
+                          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Not included
+                          </h3>
+                          <ul className="space-y-2">
+                            {notIncludedPoints.map((p) => (
+                              <li key={p.id} className="flex items-start gap-2.5 text-sm text-slate-900">
+                                <span
+                                  aria-hidden="true"
+                                  className="mt-0.5 inline-block h-4 w-4 shrink-0 rounded border-2 border-slate-400 bg-white"
+                                />
+                                <span>{p.statement}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {userAddedOrEditedPoints.length > 0 && (
+                        <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-2.5">
+                          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Added or edited by you
+                          </h3>
+                          <ul className="space-y-2">
+                            {userAddedOrEditedPoints.map((p) => (
+                              <li key={p.id} className="flex items-start gap-2.5 text-sm text-slate-900">
+                                <span
+                                  aria-hidden="true"
+                                  className="mt-0.5 inline-block h-4 w-4 shrink-0 rounded border-2 border-slate-400 bg-white"
+                                />
+                                <span>
+                                  {p.statement}{" "}
+                                  <span className="text-xs text-slate-500">
+                                    (
+                                    {p.source === "user"
+                                      ? "Added by you"
+                                      : p.userMarkedConfirmed
+                                        ? "Marked confirmed by you"
+                                        : "Edited by you"}
+                                    )
+                                  </span>
+                                </span>
                               </li>
                             ))}
                           </ul>

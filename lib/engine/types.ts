@@ -89,6 +89,7 @@ export interface AnalyseResult {
 export const ReplyRequestSchema = z.object({
   originalText: z.string(),
   replyText: z.string(),
+  previousMode: z.enum(["full", "basic"]).optional(),
   openQuestions: z.array(
     z.object({
       id: z.string(),
@@ -123,6 +124,7 @@ export interface ReplySummary {
 
 export interface ReplyResult {
   mode: "full" | "unavailable";
+  upgradedFromBasic?: boolean;
   points: Point[];
   questions: QuestionItem[];
   summary?: ReplySummary;

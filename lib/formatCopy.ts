@@ -12,6 +12,7 @@ function pointTag(point: Point): string {
   const parts: string[] = [];
   if (point.source === "reply") parts.push("From the client's reply");
   if (point.source === "user") parts.push("Added by you");
+  else if (point.userMarkedConfirmed) parts.push("Marked confirmed by you");
   else if (point.editedByUser) parts.push("Edited by you");
   return parts.length > 0 ? ` (${parts.join(", ")})` : "";
 }
@@ -29,8 +30,15 @@ export function formatBriefForCopy(points: Point[]): string {
 
     lines.push(`${TOPIC_LABELS[topic]}:`);
     for (const point of group) {
-      const label = LABEL_NAMES[point.label];
-      const tag = pointTag(point);
+      const label = point.userMarkedConfirmed
+        ? "Marked confirmed by you"
+        : point.editedByUser && point.originalStatement
+          ? "Edited by you"
+          : LABEL_NAMES[point.label];
+      const tag =
+        point.userMarkedConfirmed || (point.editedByUser && point.originalStatement)
+          ? ""
+          : pointTag(point);
       lines.push(`  [${label}${tag}] ${point.statement}`);
       if (point.quote) {
         lines.push(`  Client said: "${point.quote}"`);

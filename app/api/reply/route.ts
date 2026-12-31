@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { callGeminiForReplyWithMeta } from "@/lib/ai/gemini";
+import { callGeminiForAnalysisWithMeta, callGeminiForReplyWithMeta } from "@/lib/ai/gemini";
+import { buildAnalyseResult } from "@/lib/engine/pipeline";
 import { redactSensitiveInfo } from "@/lib/engine/redact";
 import { applyClientReply } from "@/lib/engine/replyUpdate";
-import { ReplyRequestSchema } from "@/lib/engine/types";
+import { ReplyRequestSchema, type Point } from "@/lib/engine/types";
 import { checkRateLimit } from "@/lib/rateLimit";
 
 export const maxDuration = 30;
@@ -63,14 +64,58 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const safeReply = redactSensitiveInfo(parsed.data.replyText);
   const safeOriginal = redactSensitiveInfo(parsed.data.originalText);
 
-  const confirmedPoints = parsed.data.existingPoints.filter((p) => p.label === "confirmed");
+  let workingPoints: Point[] = parsed.data.existingPoints;
+  let workingQuestions = parsed.data.openQuestions;
+  let upgradedFromBasic = false;
 
-  const { response: aiReply, modelUsed, errorStatus } = await callGeminiForReplyWithMeta({
-    originalText: safeOriginal,
-    replyText: safeReply,
-    openQuestions: parsed.data.openQuestions,
-    confirmedPoints,
-  });
+  const wasBasic =
+    parsed.data.previousMode === "basic" ||
+    workingPoints.some((p) => p.id.startsWith("basic-"));
+
+  if (wasBasic && safeOriginal.trim().length >= 20) {
+    const { response: aiOriginal, errorStatus: origErr } =
+      await callGeminiForAnalysisWithMeta(safeOriginal, { totalBudgetMs: 12_000 });
+
+    if (!aiOriginal) {
+      const elapsedMs = Date.now() - startMs;
+      console.info(
+        `[reply] model=none mode=unavailable durationMs=${elapsedMs} errorStatus=${origErr ?? "none"}`,
+      );
+      return NextResponse.json({
+        mode: "unavailable",
+        points: parsed.data.existingPoints,
+        questions: parsed.data.openQuestions,
+      });
+    }
+
+    const fullOriginal = buildAnalyseResult(safeOriginal, aiOriginal);
+    const preservedUserPoints = workingPoints.filter(
+      (p) => p.editedByUser || p.source === "user" || p.userMarkedConfirmed,
+    );
+    const preservedTopics = new Set(preservedUserPoints.map((p) => p.topic));
+
+    workingPoints = [
+      ...fullOriginal.points.filter((p) => !preservedTopics.has(p.topic) || p.label !== "missing"),
+      ...preservedUserPoints,
+    ];
+    workingQuestions = fullOriginal.questions;
+    upgradedFromBasic = true;
+  }
+
+  const confirmedPoints = workingPoints.filter(
+    (p) => p.label === "confirmed" && !p.userMarkedConfirmed,
+  );
+  const remainingBudget = Math.max(5_000, 24_500 - (Date.now() - startMs));
+
+  const { response: aiReply, modelUsed, errorStatus } = await callGeminiForReplyWithMeta(
+    {
+      originalText: safeOriginal,
+      replyText: safeReply,
+      openQuestions: workingQuestions,
+      confirmedPoints,
+    },
+    { totalBudgetMs: remainingBudget },
+  );
 
   const elapsedMs = Date.now() - startMs;
   const statusTag = errorStatus !== undefined ? ` errorStatus=${errorStatus}` : "";
@@ -87,13 +132,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   console.info(`[reply] model=${modelUsed} mode=full durationMs=${elapsedMs}${statusTag}`);
   const updated = applyClientReply({
     replyText: safeReply,
-    existingPoints: parsed.data.existingPoints,
-    openQuestions: parsed.data.openQuestions,
+    existingPoints: workingPoints,
+    openQuestions: workingQuestions,
     aiReply,
   });
 
   return NextResponse.json({
     mode: "full",
+    upgradedFromBasic,
     ...updated,
   });
 }

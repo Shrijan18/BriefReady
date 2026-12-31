@@ -82,6 +82,26 @@ describe("formatCopy", () => {
     expect(out).not.toContain("To be confirmed");
   });
 
+  it("#1: keeps 'Marked confirmed by you' in Added or edited by you", () => {
+    const marked: Point[] = [
+      {
+        id: "m1",
+        topic: "style",
+        statement: "Modern style",
+        label: "confirmed",
+        source: "request",
+        quote: "modern",
+        reasons: [],
+        editedByUser: true,
+        userMarkedConfirmed: true,
+      },
+    ];
+    const out = formatChecklistForCopy(marked);
+    expect(out).toContain("Added or edited by you:");
+    expect(out).toContain("☐ Modern style (Marked confirmed by you)");
+    expect(out).not.toContain("To deliver:");
+  });
+
   it("formats questions as a friendly numbered list without markdown", () => {
     const questions: QuestionItem[] = [
       { id: "q1", topic: "deadline", question: "When is the deadline?", priority: 1 },

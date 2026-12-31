@@ -68,13 +68,46 @@ export function PointCard({
       setLabelError("Confirmed cannot be chosen without a quote from the client's message.");
       return;
     }
-    onUpdatePoint(point.id, {
-      statement: trimmed,
-      label: draftLabel,
-      editedByUser: true,
-    });
+
+    const wasClientConfirmed = point.label === "confirmed" && !point.userMarkedConfirmed;
+    const textChanged = trimmed !== point.statement;
+
+    if (wasClientConfirmed && textChanged) {
+      onUpdatePoint(point.id, {
+        statement: trimmed,
+        label: "unclear",
+        editedByUser: true,
+        userMarkedConfirmed: false,
+        originalStatement: point.originalStatement ?? point.statement,
+      });
+    } else if (draftLabel === "confirmed" && (!wasClientConfirmed || point.userMarkedConfirmed)) {
+      onUpdatePoint(point.id, {
+        statement: trimmed,
+        label: "confirmed",
+        editedByUser: true,
+        userMarkedConfirmed: true,
+      });
+    } else {
+      onUpdatePoint(point.id, {
+        statement: trimmed,
+        label: draftLabel,
+        editedByUser: true,
+        userMarkedConfirmed: false,
+      });
+    }
     setEditing(false);
     setLabelError(null);
+  }
+
+  function handleResetToClientWords() {
+    if (!point.originalStatement) return;
+    onUpdatePoint(point.id, {
+      statement: point.originalStatement,
+      label: "confirmed",
+      editedByUser: false,
+      userMarkedConfirmed: false,
+      originalStatement: undefined,
+    });
   }
 
   function handleLabelSelect(nextLabel: Label) {
@@ -98,12 +131,22 @@ export function PointCard({
     <div className={`rounded-lg border bg-white p-3.5 sm:p-4 ${cfg.borderClass}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-semibold ${cfg.badgeClass}`}
-          >
-            <span aria-hidden="true">{cfg.icon}</span>
-            <span>{cfg.text}</span>
-          </span>
+          {point.userMarkedConfirmed ? (
+            <span className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-800">
+              Marked confirmed by you
+            </span>
+          ) : point.editedByUser && point.originalStatement ? (
+            <span className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800">
+              Edited by you
+            </span>
+          ) : (
+            <span
+              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-semibold ${cfg.badgeClass}`}
+            >
+              <span aria-hidden="true">{cfg.icon}</span>
+              <span>{cfg.text}</span>
+            </span>
+          )}
           {point.source === "reply" && (
             <span className="rounded bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-800 border border-indigo-200">
               From the client&apos;s reply
@@ -114,14 +157,26 @@ export function PointCard({
               Added by you
             </span>
           )}
-          {point.source !== "user" && point.editedByUser && (
-            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 border border-slate-200">
-              Edited by you
-            </span>
-          )}
+          {point.source !== "user" &&
+            point.editedByUser &&
+            !point.userMarkedConfirmed &&
+            !point.originalStatement && (
+              <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 border border-slate-200">
+                Edited by you
+              </span>
+            )}
         </div>
 
         <div className="flex items-center gap-2 text-xs">
+          {point.originalStatement && !editing && (
+            <button
+              type="button"
+              onClick={handleResetToClientWords}
+              className="font-medium text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 rounded px-1 py-0.5"
+            >
+              Reset to client&apos;s words
+            </button>
+          )}
           {point.label === "missing" && !fillingMissing && (
             <button
               type="button"

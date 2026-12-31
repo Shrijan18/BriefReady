@@ -151,7 +151,7 @@ Try the main model once with a 10-second timeout (using low thinking on `gemini-
 When the AI is unavailable, the user still gets a useful result:
 
 - Vague-word alerts as Unclear points.
-- For each checklist topic with a clear keyword match, an Unclear point quoting that sentence, with the reason "Found by simple word matching. Please check it."
+- For each checklist topic with a clear keyword match, an Unclear point quoting that sentence, with the reason "Found by simple word matching. Please check it." and shown as "Please check this yourself" instead of a client question.
 - Every other topic as Missing.
 - Never a Confirmed point.
 - A visible notice: "AI review is unavailable right now, so this is a basic check. You can edit it or try again." with a Try again button.
@@ -183,7 +183,8 @@ These rules run on every point the AI suggests. Write the unit tests for this se
 2. **Quote not found:** remove the point. The missing check will pick up its topic if nothing else covers it.
 3. **New numbers or dates:** if the statement contains a number, number word, date or month that is not in the quote, replace the statement with the client's exact words.
 4. **Lost negative:** if the quote contains a negative (no, not, don't, without, nahi, mat) and the statement doesn't, replace the statement with the client's exact words.
-5. **Vague or uncertain:** if the quote contains a vague or uncertain word, label the point Unclear and give the reason. Also check the rest of the same clause, and an uncertain phrase that directly follows it, for **uncertain words only** ("maybe", "if possible", "shayad"), because the AI may cut "maybe" out of the quote. Example: in "WhatsApp button, if possible", the button is Unclear. A vague word ("modern", "simple") makes a point Unclear only if it is inside that point's own quote.
+5. **Vague or uncertain:** if the quote contains a vague or uncertain word, label the point Unclear and give the reason. Also check the rest of the same clause, and an uncertain phrase that directly follows it, for **uncertain words only** ("maybe", "if possible", "shayad"), never crossing `.`, `!`, `?`, or a line break (even when the quote itself ends with a full stop). A vague word ("modern", "simple") makes a point Unclear only if it is inside that point's own quote. For vague logo wording (e.g. "nice logo"), ask: "Do you have an existing logo, or should we design one? What style do you like?"
+6. **Page count vs named pages:** if the client gives a page count (e.g. 5 pages) and names fewer pages, keep the point Confirmed and add the question: `You mentioned {n} pages and named {names}. What are the others?`
 6. **Conflict:** if the point is part of a verified conflict, label it Unclear.
 7. **Otherwise:** label it Confirmed.
 
@@ -214,7 +215,8 @@ A topic is covered if at least one Confirmed or Unclear point has it. Every unco
 - When both `domain` and `hosting` are open (and neither is a conflict), combine them into one question: "Do you already have a domain name and hosting?"
 
 - Conflict questions come first, then the table's order.
-- For an unclear point with no specific question, use: `You mentioned "{quote}". What exactly should this include?`
+- For an unclear point with an uncertain word (other than deadline or budget), ask: `You wrote "{quote}". Should we include this: yes or no?` (removing any final full stop from `{quote}`).
+- For an unclear point with no specific question, use: `You mentioned "{quote}". What exactly should this include?` (removing any final full stop from `{quote}`).
 - Show the top 7 questions, with a "Show all" button for the rest. The user can edit, remove, reorder and add questions.
 - The copied questions are a friendly, ready-to-send message with a numbered list.
 
@@ -232,7 +234,7 @@ A topic is covered if at least one Confirmed or Unclear point has it. Every unco
 - If the reply contradicts a Confirmed point, show a conflict. Never overwrite it silently.
 - Never overwrite anything the user edited or added.
 - Show a summary such as "3 answered, 1 still unclear, 4 still missing", with an Undo button.
-- If the AI is unavailable, change nothing. Say so, and keep the pasted reply in the box.
+- If the first review was in basic mode, re-run the full review of the original message before applying the reply (preserving any user edits/additions). If the AI is still unavailable, change nothing, say so, and keep the pasted reply in the box.
 
 ### Hinglish support
 
@@ -263,9 +265,9 @@ One main page, plus a short "How it works and privacy" page. It must feel like a
 - Results in three tabs: Brief, Checklist, Questions. Each has its own copy button.
 - Every point shows a label with a word and an icon, its statement, the client's quote and any reason. Never rely on colour alone.
 - Clicking a quote highlights it in the original and scrolls to it.
-- The user can edit, delete and add points, and change labels. Confirmed can't be chosen for a point with no quote; explain why. Show "Edited by you" or "Added by you" where it applies, including in copied text.
+- The user can edit, delete and add points, and change labels. Editing a Confirmed point's text replaces its Confirmed label with "Edited by you", keeps the client's quote visible, and offers a "Reset to client's words" button. Changing an Unclear point to Confirmed shows "Marked confirmed by you". Neither counts in the "confirmed" total. Confirmed can't be chosen for a point with no quote; explain why. Show "Edited by you", "Marked confirmed by you", or "Added by you" where it applies, including in copied text.
 - Filling in a Missing item turns it into an "Added by you" point.
-- The brief groups points by topic. The checklist groups Confirmed points into "To deliver" (pages, features) and "Content and other agreed details".
+- The brief groups points by topic. The checklist uses empty boxes (`☐`) and groups client-Confirmed points into "To deliver" (pages, features), "Content and other agreed details", and "Not included" (things the client does not want), with user-edited/added items under "Added or edited by you".
 - "Add the client's reply" section below the questions.
 - "Start over" asks for confirmation if there is anything to lose.
 
