@@ -79,11 +79,19 @@ export type AIResponse = z.infer<typeof AIResponseSchema>;
 
 export type AnalyseMode = "full" | "basic";
 
+export interface UncoveredPart {
+  id: string;
+  text: string;
+  start: number;
+  end: number;
+}
+
 export interface AnalyseResult {
   mode: AnalyseMode;
   isWebsiteProject: boolean;
   points: Point[];
   questions: QuestionItem[];
+  uncoveredParts?: UncoveredPart[];
 }
 
 export const ReplyRequestSchema = z.object({
@@ -128,4 +136,5 @@ export interface ReplyResult {
   points: Point[];
   questions: QuestionItem[];
   summary?: ReplySummary;
+  uncoveredParts?: UncoveredPart[];
 }

@@ -96,4 +96,46 @@ describe("conflict alerts", () => {
     expect(res.points.filter((p) => p.topic === "deadline").every((p) => p.label === "confirmed")).toBe(true);
     expect(res.points.find((p) => p.topic === "budget")?.label).toBe("confirmed");
   });
+
+  it("creates missing point when AI conflict has two valid quotes but one point was omitted", () => {
+    const text = "I need a one-page website. Make separate Home, About and Contact pages.";
+    const res = buildAnalyseResult(text, {
+      isWebsiteProject: true,
+      points: [{ topic: "pages", statement: "One-page website", quote: "one-page website" }],
+      conflicts: [
+        {
+          quoteA: "one-page website",
+          quoteB: "separate Home, About and Contact pages",
+          reason: "One-page site conflicts with separate pages.",
+        },
+      ],
+    });
+
+    const conflictPts = res.points.filter((p) => (p.conflictWith?.length ?? 0) > 0);
+    expect(conflictPts).toHaveLength(2);
+    expect(conflictPts[0].reasons).toHaveLength(1);
+    expect(res.questions[0].isConflict).toBe(true);
+  });
+
+  it("does NOT flag false conflicts for ASAP+date, same date ('20 January' vs '20 Jan'), or negated client text", () => {
+    const text =
+      "Need it ASAP. It must be live by 20 January. 20 Jan is final. We will not write the text. You should write it for us.";
+    const res = buildAnalyseResult(text, {
+      isWebsiteProject: true,
+      points: [
+        { topic: "deadline", statement: "Need it ASAP", quote: "Need it ASAP" },
+        { topic: "deadline", statement: "Live by 20 January", quote: "live by 20 January" },
+        { topic: "deadline", statement: "20 Jan is final", quote: "20 Jan is final" },
+        { topic: "content_text", statement: "Client will not write the text", quote: "We will not write the text" },
+        { topic: "content_text", statement: "Builder should write the text", quote: "You should write it for us" },
+      ],
+      conflicts: [],
+    });
+
+    expect(res.questions.some((q) => q.isConflict)).toBe(false);
+    // Specific date (20 January) is Confirmed and ASAP does not re-ask deadline
+    expect(res.points.some((p) => p.topic === "deadline" && p.label === "confirmed")).toBe(true);
+    expect(res.questions.some((q) => q.topic === "deadline")).toBe(false);
+    expect(res.points.filter((p) => p.topic === "content_text").every((p) => p.label === "confirmed")).toBe(true);
+  });
 });

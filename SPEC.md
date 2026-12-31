@@ -141,7 +141,8 @@ The system instruction must tell the model to:
 - Include uncertain words in the quote, such as "maybe" or "if possible".
 - Keep style words (such as "modern" or "simple") out of quotes about other topics.
 - Write each statement in short, plain English, using only what the quote says. Add no counts, dates, names or features that are not in the quote.
-- Create one point per separate detail. Return an empty list if there are none.
+- Create one point per separate detail. Return EVERY project detail as a point, even when two details contradict each other (both sides of a conflict must be in `points` as well as `conflicts`). Return an empty list if there are none.
+- If any project-like sentence or clause is skipped by the first AI pass, run one targeted second pass on those uncovered parts inside the 25-second limit and merge via the quote check. Show anything still uncovered in a "Not used in the brief" section with an "Add as a point" button.
 - Not report missing details. Our code does that.
 
 Try the main model once with a 10-second timeout (using low thinking on `gemini-3.5-flash-lite`). If it fails or returns invalid data, try the fallback model once with a 15-second timeout (so both tries together take at most 25 seconds). If that fails too, return basic mode. Set the route's maximum duration to cover both tries.
@@ -242,9 +243,10 @@ Mixed Hindi-English requests in Latin letters work from start to finish. Quotes 
 
 ### Conflict alerts
 
-- **Rules:** "one-page" or "single-page" site with two or more named separate pages; two different deadlines; the client providing the content and also asking the builder to write it.
-- **AI suggestions:** accept one only if both quotes are found and don't overlap.
-- Both points become Unclear and show the two quotes together, with one question: `You mentioned "{A}" and also "{B}". Which one should we follow?`
+- **Rules:** "one-page" or "single-page" site with two or more named separate pages; two genuinely different launch deadlines (ignoring draft milestones, vague ASAP+date where the date is Confirmed, and identical dates like "20 January" vs "20 Jan"); the client providing the content (not negated, e.g. not "We will not write the text") and also asking the builder to write it.
+- **AI suggestions:** accept one only if both quotes are found and don't overlap. If a point for either valid quote is missing, create it.
+- Both points become Unclear and show the two quotes together (with one reason per conflict), with one question: `You mentioned "{A}" and also "{B}". Which one should we follow?`
+- When a reply resolves a conflict clearly, keep the chosen side as Confirmed with the reply's quote, remove the other side and the conflict, and count it as answered. Unclear replies keep the conflict. Undo restores both sides.
 
 ## 10. Interface
 

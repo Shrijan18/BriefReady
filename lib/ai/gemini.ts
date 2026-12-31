@@ -23,8 +23,9 @@ Rules you must follow:
 3. Include uncertain words in the quote, such as "maybe", "if possible", or "shayad".
 4. Keep style words (such as "modern" or "simple") out of quotes about other topics. Put style words in their own "style" point.
 5. Write each statement in short, plain English, using only what the quote says. Add no counts, dates, names, or features that are not in the quote.
-6. Create one point per separate detail. Return an empty points list if there are none.
-7. Do not report missing details. Our code handles missing details.`;
+6. Return EVERY project detail as a point, even when two details contradict each other. Both sides of a conflict MUST be in points as well as in conflicts.
+7. Create one point per separate detail. Return an empty points list if there are none.
+8. Do not report missing details. Our code handles missing details.`;
 
 export const RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,

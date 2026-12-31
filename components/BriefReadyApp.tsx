@@ -13,6 +13,7 @@ import type {
   ReplySummary,
   Source,
   Topic,
+  UncoveredPart,
 } from "@/lib/engine/types";
 import {
   formatBriefForCopy,
@@ -47,6 +48,7 @@ interface UndoSnapshot {
   points: Point[];
   questions: QuestionItem[];
   lastReplyText: string;
+  uncoveredParts: UncoveredPart[];
 }
 
 interface SavedSession {
@@ -59,6 +61,7 @@ interface SavedSession {
   lastReplyText?: string;
   replySummary?: ReplySummary | null;
   undoSnapshot?: UndoSnapshot | null;
+  uncoveredParts?: UncoveredPart[];
 }
 
 export function BriefReadyApp() {
@@ -85,6 +88,7 @@ export function BriefReadyApp() {
   const [replyError, setReplyError] = useState<string | null>(null);
   const [replySummary, setReplySummary] = useState<ReplySummary | null>(null);
   const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(null);
+  const [uncoveredParts, setUncoveredParts] = useState<UncoveredPart[]>([]);
 
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const [manualCopyText, setManualCopyText] = useState<string | null>(null);
@@ -123,6 +127,7 @@ export function BriefReadyApp() {
           setLastReplyText(saved.lastReplyText ?? "");
           setReplySummary(saved.replySummary ?? null);
           setUndoSnapshot(saved.undoSnapshot ?? null);
+          setUncoveredParts(saved.uncoveredParts ?? saved.result.uncoveredParts ?? []);
         }
       } catch {
         // Ignore corrupt sessionStorage
@@ -147,6 +152,7 @@ export function BriefReadyApp() {
         lastReplyText,
         replySummary,
         undoSnapshot,
+        uncoveredParts,
       };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(payload));
     } catch {
@@ -162,6 +168,7 @@ export function BriefReadyApp() {
     lastReplyText,
     replySummary,
     undoSnapshot,
+    uncoveredParts,
   ]);
 
   useEffect(() => {
@@ -238,6 +245,7 @@ export function BriefReadyApp() {
       setReviewedText(textToReview);
       setResult(data);
       setQuestions(data.questions);
+      setUncoveredParts(data.uncoveredParts ?? []);
       setActiveTab("brief");
       setShowAllQuestions(false);
       setStatusAnnouncement("Review complete.");
@@ -385,6 +393,7 @@ export function BriefReadyApp() {
     setReplyError(null);
     setReplySummary(null);
     setUndoSnapshot(null);
+    setUncoveredParts([]);
     setIsUpdatingReply(false);
     try {
       sessionStorage.removeItem(SESSION_KEY);
@@ -462,6 +471,7 @@ export function BriefReadyApp() {
         points: result.points,
         questions,
         lastReplyText,
+        uncoveredParts,
       });
       setResult({
         ...result,
@@ -469,6 +479,7 @@ export function BriefReadyApp() {
         points: data.points,
       });
       setQuestions(data.questions);
+      setUncoveredParts(data.uncoveredParts ?? []);
       setLastReplyText(replyDraft);
       setReplyDraft("");
       setReplySummary(data.summary ?? null);
@@ -493,10 +504,29 @@ export function BriefReadyApp() {
     });
     setQuestions(undoSnapshot.questions);
     setLastReplyText(undoSnapshot.lastReplyText);
+    setUncoveredParts(undoSnapshot.uncoveredParts);
     setReplySummary(null);
     setUndoSnapshot(null);
     setActiveRange(null);
     setStatusAnnouncement("Reverted client reply update.");
+  }
+
+  function handleAddUncoveredAsPoint(part: UncoveredPart) {
+    if (!result) return;
+    const newPoint: Point = {
+      id: `user-${part.id}`,
+      topic: "other",
+      statement: part.text,
+      label: "unclear",
+      source: "user",
+      reasons: ["Added by you — not yet confirmed in writing by the client."],
+      editedByUser: true,
+    };
+    setResult({
+      ...result,
+      points: [...result.points, newPoint],
+    });
+    setUncoveredParts((prev) => prev.filter((u) => u.id !== part.id));
   }
 
   // Counts for summary (user-edited / marked-confirmed / user-added items counted separately)
@@ -877,6 +907,31 @@ export function BriefReadyApp() {
                       </div>
                     );
                   })}
+
+                  {uncoveredParts.length > 0 && (
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-2.5">
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                        Not used in the brief
+                      </h3>
+                      <ul className="space-y-2">
+                        {uncoveredParts.map((part) => (
+                          <li
+                            key={part.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700"
+                          >
+                            <span className="break-words">&ldquo;{part.text}&rdquo;</span>
+                            <button
+                              type="button"
+                              onClick={() => handleAddUncoveredAsPoint(part)}
+                              className="shrink-0 font-semibold text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 rounded px-1 py-0.5"
+                            >
+                              Add as a point
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
                   {!addingPoint ? (
                     <button

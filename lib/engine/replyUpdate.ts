@@ -7,7 +7,9 @@ import type {
   QuestionItem,
   ReplySummary,
   Topic,
+  UncoveredPart,
 } from "./types";
+import { findUncoveredParts } from "./uncovered";
 
 const TOPIC_DISPLAY: Record<Topic, string> = {
   deadline: "Deadline",
@@ -41,6 +43,7 @@ export interface ApplyReplyOutput {
   points: Point[];
   questions: QuestionItem[];
   summary: ReplySummary;
+  uncoveredParts: UncoveredPart[];
 }
 
 const SINGLE_ANSWER_TOPICS = new Set<Topic>([
@@ -167,6 +170,25 @@ export function applyClientReply({
 
     if (matchedQuestion?.pointId) {
       const targetPoint = updatedPoints.find((p) => p.id === matchedQuestion.pointId);
+      if (targetPoint && targetPoint.conflictWith && targetPoint.conflictWith.length > 0) {
+        // Resolving a conflict: clear reply keeps chosen side as Confirmed and removes the other side(s);
+        // unclear reply ("whichever is better") keeps the conflict intact.
+        if (replyPoint.label === "confirmed") {
+          const idsToRemove = new Set([targetPoint.id, ...targetPoint.conflictWith]);
+          for (let idx = updatedPoints.length - 1; idx >= 0; idx--) {
+            if (idsToRemove.has(updatedPoints[idx].id)) {
+              updatedPoints.splice(idx, 1);
+            }
+          }
+          replyPoint.conflictWith = undefined;
+          replyPoint.reasons = [];
+          replyPoint.question = undefined;
+          updatedPoints.push(replyPoint);
+          answeredCount++;
+        }
+        continue;
+      }
+
       if (targetPoint && targetPoint.label === "confirmed") {
         // Follow-up question on a Confirmed point (e.g. "What are the others?"):
         // clear its question, add the new reply point without overwriting, and count as answered.
@@ -221,6 +243,8 @@ export function applyClientReply({
 
   const stillUnclear = withMissing.filter((p) => p.label === "unclear").length;
   const stillMissing = withMissing.filter((p) => p.label === "missing").length;
+  const replyPoints = withConflicts.filter((p) => p.source === "reply");
+  const uncoveredParts = findUncoveredParts(replyText, replyPoints);
 
   return {
     points: withMissing,
@@ -230,5 +254,6 @@ export function applyClientReply({
       stillUnclear,
       stillMissing,
     },
+    uncoveredParts,
   };
 }

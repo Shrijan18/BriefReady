@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { callGeminiForAnalysisWithMeta } from "@/lib/ai/gemini";
 import { runBasicMode } from "@/lib/engine/basicMode";
 import { buildAnalyseResult } from "@/lib/engine/pipeline";
+import { runQuoteCheck } from "@/lib/engine/quoteCheck";
 import { redactSensitiveInfo } from "@/lib/engine/redact";
 import { AnalyseRequestSchema } from "@/lib/engine/types";
+import { findUncoveredParts, looksLikeProjectDetail } from "@/lib/engine/uncovered";
 import { checkRateLimit } from "@/lib/rateLimit";
 
 export const maxDuration = 30;
@@ -73,6 +75,28 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json(runBasicMode(safeText));
   }
 
-  console.info(`[analyse] model=${modelUsed} mode=full durationMs=${elapsedMs}${statusTag}`);
-  return NextResponse.json(buildAnalyseResult(safeText, aiResponse));
+  // Second AI pass for any project-like details the first pass skipped, inside the 25s limit
+  let mergedAiResponse = aiResponse;
+  const initialChecked = runQuoteCheck(safeText, aiResponse.points);
+  const initialUncovered = findUncoveredParts(safeText, initialChecked).filter((u) =>
+    looksLikeProjectDetail(u.text),
+  );
+  const remainingMs = 24_500 - (Date.now() - startMs);
+
+  if (initialUncovered.length > 0 && remainingMs > 3_500) {
+    const secondPrompt = initialUncovered.map((u) => u.text).join("\n");
+    const { response: secondAi } = await callGeminiForAnalysisWithMeta(secondPrompt, {
+      totalBudgetMs: Math.min(8_000, remainingMs),
+    });
+    if (secondAi && secondAi.points.length > 0) {
+      mergedAiResponse = {
+        isWebsiteProject: aiResponse.isWebsiteProject || secondAi.isWebsiteProject,
+        points: [...aiResponse.points, ...secondAi.points],
+        conflicts: [...aiResponse.conflicts, ...secondAi.conflicts],
+      };
+    }
+  }
+
+  console.info(`[analyse] model=${modelUsed} mode=full durationMs=${Date.now() - startMs}${statusTag}`);
+  return NextResponse.json(buildAnalyseResult(safeText, mergedAiResponse));
 }

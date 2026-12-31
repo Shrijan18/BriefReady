@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { callGeminiForAnalysisWithMeta, callGeminiForReplyWithMeta } from "@/lib/ai/gemini";
 import { buildAnalyseResult } from "@/lib/engine/pipeline";
+import { runQuoteCheck } from "@/lib/engine/quoteCheck";
 import { redactSensitiveInfo } from "@/lib/engine/redact";
 import { applyClientReply } from "@/lib/engine/replyUpdate";
 import { ReplyRequestSchema, type Point } from "@/lib/engine/types";
+import { findUncoveredParts, looksLikeProjectDetail } from "@/lib/engine/uncovered";
 import { checkRateLimit } from "@/lib/rateLimit";
 
 export const maxDuration = 30;
@@ -129,12 +131,41 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
   }
 
-  console.info(`[reply] model=${modelUsed} mode=full durationMs=${elapsedMs}${statusTag}`);
+  // Second AI pass if any project-like detail in the reply was skipped, inside the 25s limit
+  let mergedAiReply = aiReply;
+  const replyChecked = runQuoteCheck(
+    safeReply,
+    aiReply.answers.map((a) => ({ topic: a.topic, statement: a.statement, quote: a.quote })),
+    { source: "reply", skipUncoveredVague: true },
+  );
+  const replyUncovered = findUncoveredParts(safeReply, replyChecked).filter((u) =>
+    looksLikeProjectDetail(u.text),
+  );
+  const remainingAfterReply = 24_500 - (Date.now() - startMs);
+
+  if (replyUncovered.length > 0 && remainingAfterReply > 3_500) {
+    const { response: secondReply } = await callGeminiForReplyWithMeta(
+      {
+        originalText: safeOriginal,
+        replyText: replyUncovered.map((u) => u.text).join("\n"),
+        openQuestions: workingQuestions,
+        confirmedPoints,
+      },
+      { totalBudgetMs: Math.min(8_000, remainingAfterReply) },
+    );
+    if (secondReply && secondReply.answers.length > 0) {
+      mergedAiReply = {
+        answers: [...aiReply.answers, ...secondReply.answers],
+      };
+    }
+  }
+
+  console.info(`[reply] model=${modelUsed} mode=full durationMs=${Date.now() - startMs}${statusTag}`);
   const updated = applyClientReply({
     replyText: safeReply,
     existingPoints: workingPoints,
     openQuestions: workingQuestions,
-    aiReply,
+    aiReply: mergedAiReply,
   });
 
   return NextResponse.json({

@@ -402,6 +402,84 @@ describe("applyClientReply", () => {
       expect(updated.points.filter((p) => p.source === "reply")).toHaveLength(0);
     }
   });
+
+  it("Part A #3: resolves a conflict when reply picks one side ('One page only please', 'Separate pages', '15 January final') and keeps it on unclear reply", () => {
+    const conflictPoints = addMissingTopicPoints([
+      {
+        id: "pt-one",
+        topic: "pages",
+        statement: "One-page website",
+        label: "unclear",
+        source: "request",
+        quote: "one-page website",
+        reasons: ["A one-page website conflicts with having multiple separate pages."],
+        question: 'You mentioned "one-page website" and also "separate Home, About and Contact pages". Which one should we follow?',
+        conflictWith: ["pt-sep"],
+        editedByUser: false,
+      },
+      {
+        id: "pt-sep",
+        topic: "pages",
+        statement: "Separate Home, About and Contact pages",
+        label: "unclear",
+        source: "request",
+        quote: "separate Home, About and Contact pages",
+        reasons: ["A one-page website conflicts with having multiple separate pages."],
+        question: 'You mentioned "one-page website" and also "separate Home, About and Contact pages". Which one should we follow?',
+        conflictWith: ["pt-one"],
+        editedByUser: false,
+      },
+    ]);
+
+    const openQuestions = buildQuestions(conflictPoints);
+    const conflictQ = openQuestions.find((q) => q.isConflict);
+    expect(conflictQ).toBeDefined();
+
+    // 1. Clear reply choosing one side ("One page only please")
+    const resolved = applyClientReply({
+      replyText: "One page only please",
+      existingPoints: conflictPoints,
+      openQuestions,
+      aiReply: {
+        answers: [
+          {
+            questionId: conflictQ!.id,
+            topic: "pages",
+            statement: "One-page website only.",
+            quote: "One page only please",
+          },
+        ],
+      },
+    });
+
+    const pagesPts = resolved.points.filter((p) => p.topic === "pages");
+    expect(pagesPts).toHaveLength(1);
+    expect(pagesPts[0].label).toBe("confirmed");
+    expect(pagesPts[0].source).toBe("reply");
+    expect(pagesPts[0].conflictWith).toBeUndefined();
+    expect(resolved.questions.some((q) => q.isConflict)).toBe(false);
+    expect(resolved.summary.answered).toBe(1);
+
+    // 2. Unclear reply ("whichever is better") keeps the conflict
+    const kept = applyClientReply({
+      replyText: "whichever is better",
+      existingPoints: conflictPoints,
+      openQuestions,
+      aiReply: {
+        answers: [
+          {
+            questionId: conflictQ!.id,
+            topic: "pages",
+            statement: "Client is unsure which option is better.",
+            quote: "whichever is better",
+          },
+        ],
+      },
+    });
+
+    expect(kept.points.filter((p) => p.topic === "pages")).toHaveLength(2);
+    expect(kept.questions.some((q) => q.isConflict)).toBe(true);
+  });
 });
 
 describe("POST /api/reply", () => {
