@@ -8,9 +8,11 @@ const LABEL_NAMES: Record<Label, string> = {
 };
 
 function pointTag(point: Point): string {
-  if (point.source === "user") return " (Added by you)";
-  if (point.editedByUser) return " (Edited by you)";
-  return "";
+  const parts: string[] = [];
+  if (point.source === "reply") parts.push("From the client's reply");
+  if (point.source === "user") parts.push("Added by you");
+  else if (point.editedByUser) parts.push("Edited by you");
+  return parts.length > 0 ? ` (${parts.join(", ")})` : "";
 }
 
 /**

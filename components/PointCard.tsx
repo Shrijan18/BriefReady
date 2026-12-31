@@ -5,7 +5,7 @@ import type { Label, Point } from "@/lib/engine/types";
 
 interface PointCardProps {
   point: Point;
-  onHighlightQuote: (start: number, end: number) => void;
+  onHighlightQuote: (start: number, end: number, source: Point["source"]) => void;
   onUpdatePoint: (id: string, updates: Partial<Point>) => void;
   onDeletePoint: (id: string) => void;
   onFillMissing: (id: string, statement: string) => void;
@@ -104,6 +104,11 @@ export function PointCard({
             <span aria-hidden="true">{cfg.icon}</span>
             <span>{cfg.text}</span>
           </span>
+          {point.source === "reply" && (
+            <span className="rounded bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-800 border border-indigo-200">
+              From the client&apos;s reply
+            </span>
+          )}
           {point.source === "user" && (
             <span className="rounded bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-800 border border-blue-200">
               Added by you
@@ -224,7 +229,7 @@ export function PointCard({
               Client wrote:{" "}
               <button
                 type="button"
-                onClick={() => onHighlightQuote(point.start!, point.end!)}
+                onClick={() => onHighlightQuote(point.start!, point.end!, point.source)}
                 className="inline text-left font-medium text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 rounded"
               >
                 &ldquo;{point.quote}&rdquo;

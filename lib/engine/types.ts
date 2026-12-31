@@ -83,3 +83,45 @@ export interface AnalyseResult {
   points: Point[];
   questions: QuestionItem[];
 }
+
+export const ReplyRequestSchema = z.object({
+  originalText: z.string(),
+  replyText: z.string(),
+  openQuestions: z.array(
+    z.object({
+      id: z.string(),
+      topic: TopicSchema,
+      question: z.string(),
+      pointId: z.string().optional(),
+    }),
+  ),
+  existingPoints: z.array(PointSchema),
+});
+export type ReplyRequest = z.infer<typeof ReplyRequestSchema>;
+
+export const AIReplyAnswerSchema = z.object({
+  questionId: z.string().optional(),
+  topic: TopicSchema,
+  statement: z.string().min(1),
+  quote: z.string().min(1),
+  contradictsPointId: z.string().optional(),
+});
+export type AIReplyAnswer = z.infer<typeof AIReplyAnswerSchema>;
+
+export const AIReplyResponseSchema = z.object({
+  answers: z.array(AIReplyAnswerSchema),
+});
+export type AIReplyResponse = z.infer<typeof AIReplyResponseSchema>;
+
+export interface ReplySummary {
+  answered: number;
+  stillUnclear: number;
+  stillMissing: number;
+}
+
+export interface ReplyResult {
+  mode: "full" | "unavailable";
+  points: Point[];
+  questions: QuestionItem[];
+  summary?: ReplySummary;
+}

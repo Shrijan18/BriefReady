@@ -4,7 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { OriginalMessagePanel } from "@/components/OriginalMessagePanel";
 import { PointCard } from "@/components/PointCard";
 import { redactSensitiveInfo } from "@/lib/engine/redact";
-import type { AnalyseResult, Point, QuestionItem, Topic } from "@/lib/engine/types";
+import type {
+  AnalyseResult,
+  Point,
+  QuestionItem,
+  ReplyResult,
+  ReplySummary,
+  Source,
+  Topic,
+} from "@/lib/engine/types";
 import {
   formatBriefForCopy,
   formatChecklistForCopy,
@@ -29,12 +37,22 @@ const EXAMPLES: Array<{ label: string; text: string }> = [
   },
 ];
 
+interface UndoSnapshot {
+  points: Point[];
+  questions: QuestionItem[];
+  lastReplyText: string;
+}
+
 interface SavedSession {
   inputText: string;
   reviewedText: string;
   result: AnalyseResult;
   questions: QuestionItem[];
   activeTab: TabId;
+  replyDraft?: string;
+  lastReplyText?: string;
+  replySummary?: ReplySummary | null;
+  undoSnapshot?: UndoSnapshot | null;
 }
 
 export function BriefReadyApp() {
@@ -47,9 +65,20 @@ export function BriefReadyApp() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusAnnouncement, setStatusAnnouncement] = useState("");
 
-  const [activeRange, setActiveRange] = useState<{ start: number; end: number } | null>(null);
+  const [activeRange, setActiveRange] = useState<{
+    start: number;
+    end: number;
+    source?: Source;
+  } | null>(null);
   const [mobileOriginalOpen, setMobileOriginalOpen] = useState(false);
   const [showAllQuestions, setShowAllQuestions] = useState(false);
+
+  const [replyDraft, setReplyDraft] = useState("");
+  const [lastReplyText, setLastReplyText] = useState("");
+  const [isUpdatingReply, setIsUpdatingReply] = useState(false);
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [replySummary, setReplySummary] = useState<ReplySummary | null>(null);
+  const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(null);
 
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const [manualCopyText, setManualCopyText] = useState<string | null>(null);
@@ -84,6 +113,10 @@ export function BriefReadyApp() {
           setResult(saved.result);
           setQuestions(saved.questions ?? saved.result.questions ?? []);
           setActiveTab(saved.activeTab ?? "brief");
+          setReplyDraft(saved.replyDraft ?? "");
+          setLastReplyText(saved.lastReplyText ?? "");
+          setReplySummary(saved.replySummary ?? null);
+          setUndoSnapshot(saved.undoSnapshot ?? null);
         }
       } catch {
         // Ignore corrupt sessionStorage
@@ -104,12 +137,26 @@ export function BriefReadyApp() {
         result,
         questions,
         activeTab,
+        replyDraft,
+        lastReplyText,
+        replySummary,
+        undoSnapshot,
       };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage quota errors
     }
-  }, [inputText, reviewedText, result, questions, activeTab]);
+  }, [
+    inputText,
+    reviewedText,
+    result,
+    questions,
+    activeTab,
+    replyDraft,
+    lastReplyText,
+    replySummary,
+    undoSnapshot,
+  ]);
 
   useEffect(() => {
     if (manualCopyText && manualCopyRef.current) {
@@ -199,8 +246,8 @@ export function BriefReadyApp() {
     }
   }
 
-  function handleHighlightQuote(start: number, end: number) {
-    setActiveRange({ start, end });
+  function handleHighlightQuote(start: number, end: number, source: Source) {
+    setActiveRange({ start, end, source });
     setMobileOriginalOpen(true);
   }
 
@@ -327,11 +374,113 @@ export function BriefReadyApp() {
     setCopyStatus("idle");
     setManualCopyText(null);
     setConfirmStartOver(false);
+    setReplyDraft("");
+    setLastReplyText("");
+    setReplyError(null);
+    setReplySummary(null);
+    setUndoSnapshot(null);
+    setIsUpdatingReply(false);
     try {
       sessionStorage.removeItem(SESSION_KEY);
     } catch {
       // ignore
     }
+  }
+
+  async function handleApplyReply() {
+    if (!result || isUpdatingReply) return;
+    const trimmed = replyDraft.trim();
+    if (trimmed.length < 2) {
+      setReplyError("Please paste the client's reply before updating.");
+      return;
+    }
+    if (trimmed.length > MAX_CHARS) {
+      setReplyError(`Reply is too long. Please keep it under ${MAX_CHARS} characters.`);
+      return;
+    }
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setReplyError("You appear to be offline. Check your connection and try again.");
+      return;
+    }
+
+    setReplyError(null);
+    setIsUpdatingReply(true);
+    setStatusAnnouncement("Checking the client's reply…");
+
+    const seq = ++requestSeqRef.current;
+    const maskedReply = redactSensitiveInfo(replyDraft);
+    const maskedOriginal = redactSensitiveInfo(reviewedText);
+
+    try {
+      const res = await fetch("/api/reply", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          originalText: maskedOriginal,
+          replyText: maskedReply,
+          openQuestions: questions,
+          existingPoints: result.points,
+        }),
+      });
+
+      if (seq !== requestSeqRef.current) return;
+
+      if (res.status === 429) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setReplyError(
+          data.error ?? "Too many requests right now. Please wait a minute and try again.",
+        );
+        return;
+      }
+
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setReplyError(data.error ?? "Could not check the reply. Please try again.");
+        return;
+      }
+
+      const data = (await res.json()) as ReplyResult;
+      if (seq !== requestSeqRef.current) return;
+
+      if (data.mode === "unavailable") {
+        setReplyError(
+          "AI review is unavailable right now, so nothing was changed. Your pasted reply is still in the box.",
+        );
+        setStatusAnnouncement("AI review is unavailable right now.");
+        return;
+      }
+
+      setUndoSnapshot({
+        points: result.points,
+        questions,
+        lastReplyText,
+      });
+      setResult({ ...result, points: data.points });
+      setQuestions(data.questions);
+      setLastReplyText(replyDraft);
+      setReplyDraft("");
+      setReplySummary(data.summary ?? null);
+      setActiveRange(null);
+      setStatusAnnouncement("Brief updated from client's reply.");
+    } catch {
+      if (seq !== requestSeqRef.current) return;
+      setReplyError("Could not reach the server. Check your connection and try again.");
+    } finally {
+      if (seq === requestSeqRef.current) {
+        setIsUpdatingReply(false);
+      }
+    }
+  }
+
+  function handleUndoReply() {
+    if (!result || !undoSnapshot) return;
+    setResult({ ...result, points: undoSnapshot.points });
+    setQuestions(undoSnapshot.questions);
+    setLastReplyText(undoSnapshot.lastReplyText);
+    setReplySummary(null);
+    setUndoSnapshot(null);
+    setActiveRange(null);
+    setStatusAnnouncement("Reverted client reply update.");
   }
 
   // Counts for summary
@@ -400,6 +549,27 @@ export function BriefReadyApp() {
               )}
             </div>
           </div>
+
+          {replySummary && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-950"
+            >
+              <span>
+                Reply applied: {replySummary.answered} answered, {replySummary.stillUnclear}{" "}
+                still unclear, {replySummary.stillMissing} still missing.
+              </span>
+              {undoSnapshot && (
+                <button
+                  type="button"
+                  onClick={handleUndoReply}
+                  className="rounded border border-indigo-300 bg-white px-3 py-1 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
+                >
+                  Undo
+                </button>
+              )}
+            </div>
+          )}
 
           {errorMsg && (
             <div
@@ -538,6 +708,27 @@ export function BriefReadyApp() {
             >
               No specific project details were found in this message. Use the Questions tab to ask
               for the basics.
+            </div>
+          )}
+
+          {replySummary && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-950"
+            >
+              <span>
+                Reply applied: {replySummary.answered} answered, {replySummary.stillUnclear}{" "}
+                still unclear, {replySummary.stillMissing} still missing.
+              </span>
+              {undoSnapshot && (
+                <button
+                  type="button"
+                  onClick={handleUndoReply}
+                  className="rounded border border-indigo-300 bg-white px-3 py-1 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
+                >
+                  Undo
+                </button>
+              )}
             </div>
           )}
 
@@ -945,6 +1136,58 @@ export function BriefReadyApp() {
                       </div>
                     </div>
                   )}
+
+                  {/* Add the client's reply section below the questions */}
+                  <div className="mt-6 rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        Add the client&apos;s reply
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Paste what your client replied. Confirmed answers will update the brief,
+                        and your own edits won&apos;t be overwritten.
+                      </p>
+                    </div>
+                    <label htmlFor="client-reply-input" className="sr-only">
+                      Client&apos;s reply
+                    </label>
+                    <textarea
+                      id="client-reply-input"
+                      rows={4}
+                      value={replyDraft}
+                      onChange={(e) => {
+                        setReplyDraft(e.target.value);
+                        if (replyError) setReplyError(null);
+                      }}
+                      disabled={isUpdatingReply}
+                      placeholder="Paste the client's reply here…"
+                      className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20 disabled:bg-slate-100"
+                    />
+                    {replyError && (
+                      <div
+                        role="alert"
+                        className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900"
+                      >
+                        {replyError}
+                      </div>
+                    )}
+                    {isUpdatingReply && (
+                      <div
+                        role="status"
+                        className="rounded border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-900"
+                      >
+                        Checking the client&apos;s reply…
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleApplyReply()}
+                      disabled={isUpdatingReply}
+                      className="rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-60"
+                    >
+                      {isUpdatingReply ? "Updating…" : "Update brief from reply"}
+                    </button>
+                  </div>
                 </div>
               )}
             </section>
@@ -953,6 +1196,7 @@ export function BriefReadyApp() {
             <div className="order-2 lg:order-1 lg:col-span-5">
               <OriginalMessagePanel
                 originalText={reviewedText}
+                replyText={lastReplyText || undefined}
                 activeRange={activeRange}
                 mobileOpen={mobileOriginalOpen}
                 onToggleMobile={() => setMobileOriginalOpen((v) => !v)}
