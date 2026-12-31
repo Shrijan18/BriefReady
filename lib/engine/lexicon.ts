@@ -135,6 +135,9 @@ const GREETING_EXCLUSIONS: RegExp[] = [
   /\bhave\s+a\s+(?:nice|good)\s+(?:day|week|weekend|evening|time)\b/gi,
   /\bnice\s+to\s+meet\s+you\b/gi,
   /\bnice\s+talking\s+to\s+you\b/gi,
+  /\bgood\s+question\b/gi,
+  /\bsounds\s+good\b/gi,
+  /\bnice,?\s+thanks\b/gi,
 ];
 
 function escapeRegex(value: string): string {

@@ -76,7 +76,7 @@ describe("formatCopy", () => {
     expect(out).toContain("To deliver:");
     expect(out).toContain("☐ Home and contact pages");
     expect(out).toContain("Not included:");
-    expect(out).toContain("☐ No online payment");
+    expect(out).toContain("No online payment");
     expect(out).toContain("Added or edited by you:");
     expect(out).toContain("☐ Modern style (Edited by you)");
     expect(out).not.toContain("To be confirmed");
@@ -111,5 +111,60 @@ describe("formatCopy", () => {
     expect(out).toContain("1. When is the deadline?");
     expect(out).toContain("2. What is your budget?");
     expect(out).not.toMatch(/[*#`]/);
+  });
+
+  it("#3: Not included only includes negative pages/features with no checkboxes, never text/deadline negatives", () => {
+    const points: Point[] = [
+      {
+        id: "p1",
+        topic: "features",
+        statement: "No online payment",
+        label: "confirmed",
+        source: "request",
+        quote: "no online payment",
+        reasons: [],
+        editedByUser: false,
+      },
+      {
+        id: "p2",
+        topic: "pages",
+        statement: "Blog nahi chahiye",
+        label: "confirmed",
+        source: "request",
+        quote: "blog nahi chahiye",
+        reasons: [],
+        editedByUser: false,
+      },
+      {
+        id: "p3",
+        topic: "content_text",
+        statement: "We will not write the text, you have to do it",
+        label: "confirmed",
+        source: "request",
+        quote: "We will not write the text, you have to do it",
+        reasons: [],
+        editedByUser: false,
+      },
+      {
+        id: "p4",
+        topic: "deadline",
+        statement: "Site must be live no later than 20 January",
+        label: "confirmed",
+        source: "request",
+        quote: "live no later than 20 January",
+        reasons: [],
+        editedByUser: false,
+      },
+    ];
+
+    const out = formatChecklistForCopy(points);
+    const [beforeNotIncluded, notIncludedSection] = out.split("Not included:");
+    expect(beforeNotIncluded).toContain("Content and other agreed details:");
+    expect(beforeNotIncluded).toContain("☐ We will not write the text, you have to do it");
+    expect(beforeNotIncluded).toContain("☐ Site must be live no later than 20 January");
+    expect(notIncludedSection).toBeDefined();
+    expect(notIncludedSection).toContain("No online payment");
+    expect(notIncludedSection).toContain("Blog nahi chahiye");
+    expect(notIncludedSection).not.toContain("☐");
   });
 });

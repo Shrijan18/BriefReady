@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { OriginalMessagePanel } from "@/components/OriginalMessagePanel";
 import { PointCard } from "@/components/PointCard";
-import { isNegativePoint } from "@/lib/engine/quoteCheck";
+import { isNotIncludedPoint } from "@/lib/engine/quoteCheck";
 import { redactSensitiveInfo } from "@/lib/engine/redact";
 import type {
   AnalyseResult,
@@ -39,6 +39,7 @@ const EXAMPLES: Array<{ label: string; text: string }> = [
 ];
 
 interface UndoSnapshot {
+  previousMode: AnalyseResult["mode"];
   points: Point[];
   questions: QuestionItem[];
   lastReplyText: string;
@@ -453,6 +454,7 @@ export function BriefReadyApp() {
       }
 
       setUndoSnapshot({
+        previousMode: result.mode,
         points: result.points,
         questions,
         lastReplyText,
@@ -480,7 +482,11 @@ export function BriefReadyApp() {
 
   function handleUndoReply() {
     if (!result || !undoSnapshot) return;
-    setResult({ ...result, points: undoSnapshot.points });
+    setResult({
+      ...result,
+      mode: undoSnapshot.previousMode,
+      points: undoSnapshot.points,
+    });
     setQuestions(undoSnapshot.questions);
     setLastReplyText(undoSnapshot.lastReplyText);
     setReplySummary(null);
@@ -489,23 +495,22 @@ export function BriefReadyApp() {
     setStatusAnnouncement("Reverted client reply update.");
   }
 
-  // Counts for summary (user-edited / marked-confirmed items do not count as client-confirmed)
+  // Counts for summary (user-edited / marked-confirmed / user-added items counted separately)
+  const isUserModified = (p: Point) =>
+    p.source === "user" || p.editedByUser || Boolean(p.userMarkedConfirmed);
   const clientConfirmedPoints =
-    result?.points.filter(
-      (p) =>
-        p.label === "confirmed" &&
-        !p.userMarkedConfirmed &&
-        !p.editedByUser &&
-        p.source !== "user",
-    ) ?? [];
+    result?.points.filter((p) => p.label === "confirmed" && !isUserModified(p)) ?? [];
+  const editedByUserCount =
+    result?.points.filter((p) => isUserModified(p)).length ?? 0;
   const confirmedCount = clientConfirmedPoints.length;
-  const unclearCount = result?.points.filter((p) => p.label === "unclear").length ?? 0;
+  const unclearCount =
+    result?.points.filter((p) => p.label === "unclear" && !isUserModified(p)).length ?? 0;
   const missingCount = result?.points.filter((p) => p.label === "missing").length ?? 0;
   const noProjectDetails =
-    result !== null && confirmedCount === 0 && unclearCount === 0;
+    result !== null && confirmedCount === 0 && unclearCount === 0 && editedByUserCount === 0;
 
-  const notIncludedPoints = clientConfirmedPoints.filter((p) => isNegativePoint(p));
-  const includedConfirmedPoints = clientConfirmedPoints.filter((p) => !isNegativePoint(p));
+  const notIncludedPoints = clientConfirmedPoints.filter((p) => isNotIncludedPoint(p));
+  const includedConfirmedPoints = clientConfirmedPoints.filter((p) => !isNotIncludedPoint(p));
   const toDeliverPoints = includedConfirmedPoints.filter(
     (p) => p.topic === "pages" || p.topic === "features",
   );
@@ -513,9 +518,7 @@ export function BriefReadyApp() {
     (p) => p.topic !== "pages" && p.topic !== "features",
   );
   const userAddedOrEditedPoints =
-    result?.points.filter(
-      (p) => p.source === "user" || p.editedByUser || p.userMarkedConfirmed,
-    ) ?? [];
+    result?.points.filter((p) => isUserModified(p)) ?? [];
 
   const visibleQuestions = showAllQuestions ? questions : questions.slice(0, 7);
 
@@ -653,7 +656,9 @@ export function BriefReadyApp() {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3.5">
             <div>
               <p className="text-sm font-semibold text-slate-900">
-                {confirmedCount} confirmed, {unclearCount} unclear, {missingCount} missing
+                {confirmedCount} confirmed,{" "}
+                {editedByUserCount > 0 ? `${editedByUserCount} edited by you, ` : ""}
+                {unclearCount} unclear, {missingCount} missing
               </p>
               <p className="text-xs text-slate-500">
                 Review unclear and missing items before replying to your client.
@@ -1001,12 +1006,8 @@ export function BriefReadyApp() {
                           </h3>
                           <ul className="space-y-2">
                             {notIncludedPoints.map((p) => (
-                              <li key={p.id} className="flex items-start gap-2.5 text-sm text-slate-900">
-                                <span
-                                  aria-hidden="true"
-                                  className="mt-0.5 inline-block h-4 w-4 shrink-0 rounded border-2 border-slate-400 bg-white"
-                                />
-                                <span>{p.statement}</span>
+                              <li key={p.id} className="text-sm text-slate-900">
+                                {p.statement}
                               </li>
                             ))}
                           </ul>

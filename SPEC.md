@@ -228,7 +228,7 @@ A topic is covered if at least one Confirmed or Unclear point has it. Every unco
 
 - Quotes must be found in the **reply**, and are labelled "From the client's reply".
 - Ask the AI which open question each quote answers. Short answers such as "yes" or "15 Jan" are valid here.
-- A clear answer turns the open point into Confirmed. A vague answer keeps it Unclear, with the new quote.
+- A clear answer turns the open point into Confirmed. A vague answer keeps it Unclear, with the new quote. Replace an existing point only when the reply answers that point's own question (by `questionId`/`pointId`) or for single-answer topics (`deadline`, `budget`, `approver`, `domain`, `hosting`, `style`, `audience`). For `pages`, `features`, `content_text`, `content_images`, `definition_of_done`, and `other`, add a new point and leave unrelated points alone. If the reply answers a follow-up question on a Confirmed point (such as "What are the others?"), remove that question and count it as answered. Ignore polite filler with no project detail (such as "Good question!", "Nice, thanks", or "Sounds good").
 - If a statement fails a check, use the topic name plus the client's exact words.
 - New details in the reply become new points.
 - If the reply contradicts a Confirmed point, show a conflict. Never overwrite it silently.
@@ -261,13 +261,13 @@ One main page, plus a short "How it works and privacy" page. It must feel like a
 **After review**
 
 - Desktop: original request on the left and staying in view, results on the right. Mobile: results first, with the original in a section that opens.
-- A summary line such as "4 confirmed, 3 unclear, 5 missing".
+- A summary line such as "4 confirmed, 3 unclear, 5 missing" (and "1 edited by you" when any point was edited or added by the user).
 - Results in three tabs: Brief, Checklist, Questions. Each has its own copy button.
 - Every point shows a label with a word and an icon, its statement, the client's quote and any reason. Never rely on colour alone.
 - Clicking a quote highlights it in the original and scrolls to it.
 - The user can edit, delete and add points, and change labels. Editing a Confirmed point's text replaces its Confirmed label with "Edited by you", keeps the client's quote visible, and offers a "Reset to client's words" button. Changing an Unclear point to Confirmed shows "Marked confirmed by you". Neither counts in the "confirmed" total. Confirmed can't be chosen for a point with no quote; explain why. Show "Edited by you", "Marked confirmed by you", or "Added by you" where it applies, including in copied text.
 - Filling in a Missing item turns it into an "Added by you" point.
-- The brief groups points by topic. The checklist uses empty boxes (`☐`) and groups client-Confirmed points into "To deliver" (pages, features), "Content and other agreed details", and "Not included" (things the client does not want), with user-edited/added items under "Added or edited by you".
+- The brief groups points by topic. The checklist uses empty boxes (`☐`) and groups client-Confirmed points into "To deliver" (pages, features), "Content and other agreed details", and "Not included" (only pages or features the client does not want, shown with no checkboxes), with user-edited/added items under "Added or edited by you".
 - "Add the client's reply" section below the questions.
 - "Start over" asks for confirmation if there is anything to lose.
 

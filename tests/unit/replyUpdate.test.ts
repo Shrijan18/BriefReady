@@ -299,6 +299,109 @@ describe("applyClientReply", () => {
       updated.points.find((p) => p.topic === "pages" && p.source === "reply")?.label,
     ).toBe("unclear");
   });
+
+  it("#1 & #4: does not overwrite unrelated multi-answer points (Maybe a blog, nice logo) and clears answered follow-up question on Confirmed point", () => {
+    const gymPoints = addMissingTopicPoints([
+      {
+        id: "pt-pages",
+        topic: "pages",
+        statement: "5 pages including trainers and contact",
+        label: "confirmed",
+        source: "request",
+        quote: "Website should have 5 pages including a trainers page and a contact page",
+        question: "You mentioned 5 pages and named trainers, contact. What are the others?",
+        reasons: [],
+        editedByUser: false,
+      },
+      {
+        id: "pt-blog",
+        topic: "pages",
+        statement: "Maybe a blog",
+        label: "unclear",
+        source: "request",
+        quote: "Maybe a blog",
+        reasons: ['The client wrote "maybe", which is uncertain.'],
+        question: 'You wrote "Maybe a blog". Should we include this: yes or no?',
+        editedByUser: false,
+      },
+      {
+        id: "pt-logo",
+        topic: "features",
+        statement: "Need a nice logo too",
+        label: "unclear",
+        source: "request",
+        quote: "Need a nice logo too",
+        reasons: ['People picture different things when they say "nice".'],
+        question: "Do you have an existing logo, or should we design one? What style do you like?",
+        editedByUser: false,
+      },
+    ]);
+
+    const openQuestions = buildQuestions(gymPoints);
+    const pagesFollowUpQ = openQuestions.find((q) => q.pointId === "pt-pages");
+    expect(pagesFollowUpQ).toBeDefined();
+
+    const replyText =
+      "Good question! The others are home, classes and pricing. Also add a trial booking form. I already have hosting.";
+
+    const updated = applyClientReply({
+      replyText,
+      existingPoints: gymPoints,
+      openQuestions,
+      aiReply: {
+        answers: [
+          {
+            questionId: pagesFollowUpQ!.id,
+            topic: "pages",
+            statement: "The other pages are home, classes, and pricing.",
+            quote: "The others are home, classes and pricing.",
+          },
+          {
+            topic: "features",
+            statement: "Add a trial booking form.",
+            quote: "Also add a trial booking form.",
+          },
+          {
+            topic: "hosting",
+            statement: "Client already has hosting.",
+            quote: "I already have hosting.",
+          },
+        ],
+      },
+    });
+
+    // "Maybe a blog" and "Need a nice logo too" must still be there and Unclear
+    expect(updated.points.find((p) => p.id === "pt-blog")?.label).toBe("unclear");
+    expect(updated.points.find((p) => p.id === "pt-logo")?.label).toBe("unclear");
+
+    // Follow-up question on pt-pages must be removed and counted as answered
+    expect(updated.questions.find((q) => q.pointId === "pt-pages")).toBeUndefined();
+    expect(updated.points.find((p) => p.id === "pt-pages")?.question).toBeUndefined();
+
+    // New feature and hosting confirmed from reply
+    expect(
+      updated.points.find(
+        (p) => p.topic === "features" && p.source === "reply" && p.label === "confirmed",
+      ),
+    ).toBeDefined();
+    expect(updated.points.find((p) => p.topic === "hosting")?.label).toBe("confirmed");
+    expect(updated.summary.answered).toBe(3);
+  });
+
+  it("#5: ignores polite phrases in replies ('Good question!', 'Nice, thanks', 'Sounds good')", () => {
+    const existingPoints = makeBakeryInitialPoints();
+    const openQuestions = buildQuestions(existingPoints);
+
+    for (const phrase of ["Good question!", "Nice, thanks", "Sounds good"]) {
+      const updated = applyClientReply({
+        replyText: phrase,
+        existingPoints,
+        openQuestions,
+        aiReply: { answers: [] },
+      });
+      expect(updated.points.filter((p) => p.source === "reply")).toHaveLength(0);
+    }
+  });
 });
 
 describe("POST /api/reply", () => {

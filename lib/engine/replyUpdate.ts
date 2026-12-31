@@ -42,6 +42,16 @@ export interface ApplyReplyOutput {
   summary: ReplySummary;
 }
 
+const SINGLE_ANSWER_TOPICS = new Set<Topic>([
+  "deadline",
+  "budget",
+  "approver",
+  "domain",
+  "hosting",
+  "style",
+  "audience",
+]);
+
 /**
  * Pure rules engine for applying a client's reply to existing points.
  * - Quotes must exist in replyText.
@@ -54,7 +64,7 @@ export function applyClientReply({
   openQuestions,
   aiReply,
 }: ApplyReplyInput): ApplyReplyOutput {
-  // Run quote check against replyText
+  // Run quote check against replyText (skip uncovered vague words so polite phrases like "Nice, thanks" create nothing)
   const checkedFromReply = runQuoteCheck(
     replyText,
     aiReply.answers.map((a) => ({
@@ -62,7 +72,7 @@ export function applyClientReply({
       statement: a.statement,
       quote: a.quote,
     })),
-    { source: "reply" },
+    { source: "reply", skipUncoveredVague: true },
   );
 
   // Build lookup from verified reply quote/topic back to AI metadata (questionId, contradictsPointId)
@@ -147,16 +157,32 @@ export function applyClientReply({
       continue;
     }
 
-    // 2. Check if this answers an existing open (unclear) point that was NOT edited/added by user
+    // 2. Check if this answers an existing point:
+    // - By questionId -> pointId (works for any point, including follow-up questions on Confirmed points)
+    // - Or by topic alone ONLY for single-answer topics
     const matchedQuestion = meta?.questionId
       ? openQuestions.find((q) => q.id === meta.questionId)
       : undefined;
+
+    if (matchedQuestion?.pointId) {
+      const targetPoint = updatedPoints.find((p) => p.id === matchedQuestion.pointId);
+      if (targetPoint && targetPoint.label === "confirmed") {
+        // Follow-up question on a Confirmed point (e.g. "What are the others?"):
+        // clear its question, add the new reply point without overwriting, and count as answered.
+        targetPoint.question = undefined;
+        updatedPoints.push(replyPoint);
+        if (replyPoint.label === "confirmed") {
+          answeredCount++;
+        }
+        continue;
+      }
+    }
 
     const targetIdx = updatedPoints.findIndex((p) => {
       if (p.editedByUser || p.source === "user") return false;
       if (p.label !== "unclear") return false;
       if (matchedQuestion?.pointId && p.id === matchedQuestion.pointId) return true;
-      return p.topic === replyPoint.topic;
+      return SINGLE_ANSWER_TOPICS.has(replyPoint.topic) && p.topic === replyPoint.topic;
     });
 
     if (targetIdx !== -1) {
@@ -180,11 +206,8 @@ export function applyClientReply({
       continue;
     }
 
-    // Check if this covered a previously missing topic
-    const wasMissing = existingPoints.some(
-      (p) => p.topic === replyPoint.topic && p.label === "missing",
-    );
-    if (wasMissing && replyPoint.label === "confirmed") {
+    // Count as answered if it covers a previously missing topic OR adds a confirmed new detail
+    if (replyPoint.label === "confirmed") {
       answeredCount++;
     }
 

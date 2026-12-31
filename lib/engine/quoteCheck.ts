@@ -141,8 +141,16 @@ function hasInventedNumberOrDate(statement: string, quote: string): boolean {
 export const NEGATIVE_REGEX =
   /\b(?:no|not|don't|dont|doesn't|doesnt|didn't|didnt|won't|wont|can't|cant|cannot|without|never|neither|nor|nahi|nahin|na|mat)\b/i;
 
-export function isNegativePoint(point: Pick<Point, "statement" | "quote">): boolean {
-  return NEGATIVE_REGEX.test(point.statement) || (point.quote ? NEGATIVE_REGEX.test(point.quote) : false);
+export function isNotIncludedPoint(
+  point: Pick<Point, "topic" | "statement" | "quote">,
+): boolean {
+  if (point.topic !== "pages" && point.topic !== "features") {
+    return false;
+  }
+  return (
+    NEGATIVE_REGEX.test(point.statement) ||
+    (point.quote ? NEGATIVE_REGEX.test(point.quote) : false)
+  );
 }
 
 function lostNegative(statement: string, quote: string): boolean {
@@ -279,6 +287,7 @@ function makeId(prefix: string, index: number): string {
 export interface RunQuoteCheckOptions {
   source?: Source;
   conflictQuotes?: Set<string>;
+  skipUncoveredVague?: boolean;
 }
 
 export function runQuoteCheck(
@@ -381,30 +390,32 @@ export function runQuoteCheck(
   }
 
   // Add an Unclear point for any vague word in the text that no point covers
-  const allVague = findVagueMatches(text);
-  for (const vague of allVague) {
-    const isCovered = checked.some(
-      (p) =>
-        p.start !== undefined &&
-        p.end !== undefined &&
-        vague.start >= p.start &&
-        vague.end <= p.end,
-    );
-    if (!isCovered) {
-      const isLogoVague = /^\s+logo\b/i.test(text.slice(vague.end));
-      checked.push({
-        id: makeId("vague", checked.length),
-        topic: isLogoVague ? "content_images" : vague.topic,
-        statement: `Unclear wording: "${vague.matchedText}"`,
-        label: "unclear",
-        source,
-        quote: vague.matchedText,
-        start: vague.start,
-        end: vague.end,
-        reasons: [vague.reason],
-        question: isLogoVague ? LOGO_QUESTION : vague.question,
-        editedByUser: false,
-      });
+  if (!options.skipUncoveredVague) {
+    const allVague = findVagueMatches(text);
+    for (const vague of allVague) {
+      const isCovered = checked.some(
+        (p) =>
+          p.start !== undefined &&
+          p.end !== undefined &&
+          vague.start >= p.start &&
+          vague.end <= p.end,
+      );
+      if (!isCovered) {
+        const isLogoVague = /^\s+logo\b/i.test(text.slice(vague.end));
+        checked.push({
+          id: makeId("vague", checked.length),
+          topic: isLogoVague ? "content_images" : vague.topic,
+          statement: `Unclear wording: "${vague.matchedText}"`,
+          label: "unclear",
+          source,
+          quote: vague.matchedText,
+          start: vague.start,
+          end: vague.end,
+          reasons: [vague.reason],
+          question: isLogoVague ? LOGO_QUESTION : vague.question,
+          editedByUser: false,
+        });
+      }
     }
   }
 

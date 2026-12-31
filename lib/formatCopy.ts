@@ -1,4 +1,4 @@
-import { isNegativePoint } from "@/lib/engine/quoteCheck";
+import { isNotIncludedPoint } from "@/lib/engine/quoteCheck";
 import type { Label, Point, QuestionItem } from "@/lib/engine/types";
 import { TOPIC_LABELS, TOPIC_ORDER } from "@/lib/topics";
 
@@ -66,8 +66,8 @@ export function formatChecklistForCopy(points: Point[]): string {
     return "DELIVERABLES CHECKLIST\n\nNo confirmed deliverables yet.";
   }
 
-  const notIncluded = confirmed.filter((p) => isNegativePoint(p));
-  const included = confirmed.filter((p) => !isNegativePoint(p));
+  const notIncluded = confirmed.filter((p) => isNotIncludedPoint(p));
+  const included = confirmed.filter((p) => !isNotIncludedPoint(p));
   const toDeliver = included.filter((p) => p.topic === "pages" || p.topic === "features");
   const agreedDetails = included.filter(
     (p) => p.topic !== "pages" && p.topic !== "features",
@@ -94,7 +94,7 @@ export function formatChecklistForCopy(points: Point[]): string {
   if (notIncluded.length > 0) {
     lines.push("Not included:");
     notIncluded.forEach((p) => {
-      lines.push(`☐ ${p.statement}${pointTag(p)}`);
+      lines.push(`  ${p.statement}${pointTag(p)}`);
     });
     lines.push("");
   }
