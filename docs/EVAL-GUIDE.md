@@ -58,3 +58,11 @@ So `expectedGaps` for this message is:
    npm run eval
    ```
 3. Results are written automatically to `docs/eval-results.md` (with a 10-second delay between requests to respect free-tier limits). Never edit `docs/eval-results.md` by hand.
+
+## Current evaluation status
+
+- The `expectedGaps` in `tests/eval/requests.json` were written by Claude (AI), which also helped plan the product and had already seen the app's output for some of these messages. Because of that, this 20-request run is an **internal check**, not an independent test.
+- Latest run results (`docs/eval-results.md`):
+  - **Confirmed points without a matching quote:** `0 / 66` (target: `0`)
+  - **Expected gaps found:** `96.1%` (target: `80%`)
+  - **Full mode:** `20 / 20` requests

@@ -4,10 +4,10 @@ Only tests and checks that were actually run are recorded here.
 
 ## Automated tests
 
-- **Unit tests (`npm test`, Vitest):** **11 test files, 71 tests passed** (0 failed).
+- **Unit tests (`npm test`, Vitest):** **11 test files, 74 tests passed** (0 failed).
   - Covers PII redaction, quote matching (curly quotes, dashes, emojis, word boundaries), hallucinated numbers/dates, lost negatives, sentence-bounded uncertain checks, Hinglish vague/uncertain phrases, conflict detection and resolution, hand-back reply filtering, uncovered remainder detection, checklist pairing, basic mode, plain-text copy formatting, and `/api/analyse` + `/api/reply` route handlers.
-- **Browser tests (`npm run test:e2e`, Playwright with mocked AI):** **5 tests passed** (4.9s).
-  - Covers paste-to-copied-questions, quote highlighting, editing Confirmed points (`Edited by you` + `Reset to client's words`), adding points, full reply update + Undo, basic mode, error states (too-short, too-long, 429 rate limit, empty states), double-click prevention, refresh persistence, and 360 px mobile width without horizontal scrolling.
+- **Browser tests (`npm run test:e2e`, Playwright with mocked AI):** **6 tests passed** (9.4s).
+  - Covers paste-to-copied-questions, quote highlighting, editing Confirmed points (`Edited by you` + `Reset to client's words`), adding points, full reply update + Undo, basic mode, error states (too-short, too-long, 429 rate limit, empty states), double-click prevention, refresh persistence, 360 px mobile width without horizontal scrolling, and copying only visible questions (`Copy top 7 questions` / `Copy all N questions`).
 - **Typecheck (`npm run typecheck`), Lint (`npm run lint`), Production build (`npm run build`):** All passed with 0 errors and 0 warnings.
 
 ## Live-site AI runs (`https://brief-ready-sigma-opal.vercel.app/`)
@@ -32,7 +32,14 @@ Final live runs (10s apart):
 5. The AI sometimes skipped details, so a conflicting point looked Confirmed — fixed by updating the prompt to require both sides of every conflict in `points`, adding a targeted second AI pass for uncovered details, and showing `Not used in the brief`.
 6. The first main model (`gemini-3.8-flash`) timed out often (2/5 runs at 20s) — fixed by swapping to `gemini-3.5-flash-lite` with `thinkingLevel: "low"` as the main model and `gemini-3.8-flash` as the fallback.
 
-## Not run yet
+## 20-request evaluation (`npm run eval`)
 
-- **20-request evaluation (`npm run eval`):** Not run yet (waiting for `expectedGaps` in `tests/eval/requests.json` to be filled in by hand).
-- **Freelancer user tests:** Not run yet.
+- **Confirmed points without a matching quote:** **0 / 66** (target: 0)
+- **Expected gaps found:** **96.1%** (target: 80%)
+- **Mode:** 20 / 20 in `full` mode (871 ms – 6,398 ms)
+- **Important note:** The `expectedGaps` in `tests/eval/requests.json` were written by Claude (AI), which also helped plan the product and had already seen the app's output for some of these messages. This is an internal check, not an independent test.
+
+## Manual testing & remaining work
+
+- **Live-site manual testing:** Claude also tested the live site by hand during development and found bugs that were then fixed (including reply topic overwriting, `Not included` scope, sentence-boundary uncertain-word leaks, and uncovered remainder slicing).
+- **Freelancer user tests:** Not done before the deadline. This is the first step after the event.

@@ -18,5 +18,5 @@ Real status of every feature listed in [SPEC.md](SPEC.md).
 | Browser + server email/phone redaction | Finished | Preserves string length and indices; leaves budgets and dates intact. |
 | Session persistence (`sessionStorage`) & `Start over` confirmation | Finished | Survives page refresh; clears on `Start over`. |
 | How it works & privacy page (`/how-it-works`) | Finished | Explains quote-check rules and Gemini free-tier privacy notice. |
-| 20-request evaluation dataset & script (`npm run eval`) | Partly finished | Dataset and script are built; `expectedGaps` must be hand-filled before running. |
+| 20-request evaluation dataset & script (`npm run eval`) | Finished (internal check) | Ran all 20 requests: 0/66 unverified Confirmed points, 96.1% expected gaps found. `expectedGaps` was written by Claude (internal check, not an independent test). |
 | Out-of-scope items (accounts, database, payments, contracts, file uploads, sharing links) | Not built | Intentionally excluded per `SPEC.md`. |
