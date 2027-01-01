@@ -317,4 +317,48 @@ test.describe("BriefReady E2E (mocked AI)", () => {
     await page.getByRole("button", { name: /Original client message/i }).click();
     await expect(page.getByText(/Home, menu and contact page/i).first()).toBeVisible();
   });
+
+  test("copies only visible questions (top 7 by default, all after Show all)", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const nineQuestions = Array.from({ length: 9 }, (_, i) => ({
+      id: `q-${i + 1}`,
+      topic: "other",
+      question: `Question number ${i + 1}?`,
+      priority: i + 1,
+      isConflict: false,
+    }));
+
+    await page.route("**/api/analyse", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...MOCK_BAKERY_ANALYSE,
+          questions: nineQuestions,
+        }),
+      }),
+    );
+
+    await page.goto("/");
+    await page.getByRole("button", { name: "English bakery website" }).click();
+    await page.getByRole("button", { name: "Review request" }).click();
+    await page.getByRole("tab", { name: /Questions \(9\)/i }).click();
+
+    const copyTopBtn = page.getByRole("button", { name: "Copy top 7 questions" });
+    await expect(copyTopBtn).toBeVisible();
+    await copyTopBtn.click();
+    const top7Text = await page.evaluate(() => navigator.clipboard.readText());
+    expect(top7Text).toContain("7. Question number 7?");
+    expect(top7Text).not.toContain("8. Question number 8?");
+
+    await page.getByRole("button", { name: "Show all 9 questions" }).click();
+    const copyAllBtn = page.getByRole("button", { name: "Copy all 9 questions" });
+    await expect(copyAllBtn).toBeVisible();
+    await copyAllBtn.click();
+    const all9Text = await page.evaluate(() => navigator.clipboard.readText());
+    expect(all9Text).toContain("9. Question number 9?");
+  });
 });

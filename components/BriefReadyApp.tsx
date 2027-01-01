@@ -842,7 +842,7 @@ export function BriefReadyApp() {
                         ? formatBriefForCopy(result.points)
                         : activeTab === "checklist"
                           ? formatChecklistForCopy(result.points)
-                          : formatQuestionsForCopy(questions);
+                          : formatQuestionsForCopy(visibleQuestions);
                     void handleCopy(text);
                   }}
                   className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:border-blue-700 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
@@ -853,7 +853,11 @@ export function BriefReadyApp() {
                       ? "Copy brief"
                       : activeTab === "checklist"
                         ? "Copy checklist"
-                        : "Copy questions"}
+                        : questions.length > 7
+                          ? showAllQuestions
+                            ? `Copy all ${questions.length} questions`
+                            : "Copy top 7 questions"
+                          : "Copy questions"}
                 </button>
               </div>
 

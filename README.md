@@ -84,5 +84,11 @@ Paste one client message into BriefReady and get:
 
 ## Tools and AI assistance used
 
-- Built with Next.js (App Router), TypeScript, Tailwind CSS, Zod, `@google/genai`, Vitest, and Playwright, hosted on Vercel.
+- Started with the official `create-next-app` template and hosted on Vercel.
+- Main open-source libraries used:
+  - **Next.js** (App Router) and **React**
+  - **TypeScript** and **Tailwind CSS**
+  - **Zod** for schema validation
+  - **`@google/genai`** for structured Gemini JSON output
+  - **Vitest** and **Playwright** for unit and browser testing
 - **Transparency note:** The code was written with **Google Antigravity**, and **Claude** helped with planning, reviews, and testing.
