@@ -374,4 +374,20 @@ describe("enforceConfirmedHasQuote", () => {
     expect(budget?.label).toBe("unclear");
     expect(budget?.question).toBe("What budget have you set for this project?");
   });
+
+  it("Final polish #3: 'maybe' and 'or maybe' give one reason, not two", () => {
+    const text = "Launch by 15 January, or maybe 28 January.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "deadline",
+        statement: "Launch by 15 January or maybe 28 January",
+        quote: "or maybe 28 January.",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    const pt = points.find((p) => p.topic === "deadline");
+    expect(pt?.label).toBe("unclear");
+    expect(pt?.reasons).toHaveLength(1);
+  });
 });

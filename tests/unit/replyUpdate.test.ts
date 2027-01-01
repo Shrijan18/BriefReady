@@ -564,6 +564,108 @@ describe("applyClientReply", () => {
       expect(updated.questions.length).toBeGreaterThanOrEqual(openQuestions.length);
     }
   });
+
+  it("Final polish #1b & #2: uses reply positions (not request positions), hides hand-back replies from uncoveredParts, and strips uncertain words from confirmed statement", () => {
+    const conflictPoints = addMissingTopicPoints([
+      {
+        id: "pt-one",
+        topic: "pages",
+        statement: "One-page website",
+        label: "unclear",
+        source: "request",
+        quote: "one-page website",
+        start: 13,
+        end: 29,
+        reasons: ["A one-page website conflicts with having multiple separate pages."],
+        question: 'You mentioned "one-page website" and also "separate Home, About and Contact pages". Which one should we follow?',
+        conflictWith: ["pt-sep"],
+        editedByUser: false,
+      },
+      {
+        id: "pt-sep",
+        topic: "pages",
+        statement: "Separate Home, About and Contact pages",
+        label: "unclear",
+        source: "request",
+        quote: "separate Home, About and Contact pages",
+        start: 42,
+        end: 82,
+        reasons: ["A one-page website conflicts with having multiple separate pages."],
+        question: 'You mentioned "one-page website" and also "separate Home, About and Contact pages". Which one should we follow?',
+        conflictWith: ["pt-one"],
+        editedByUser: false,
+      },
+      {
+        id: "pt-d1",
+        topic: "deadline",
+        statement: "Launch by 15 January",
+        label: "unclear",
+        source: "request",
+        quote: "Launch by 15 January",
+        start: 84,
+        end: 104,
+        reasons: ["Two different deadlines were mentioned."],
+        question: 'You mentioned "Launch by 15 January" and also "maybe 28 January". Which one should we follow?',
+        conflictWith: ["pt-d2"],
+        editedByUser: false,
+      },
+      {
+        id: "pt-d2",
+        topic: "deadline",
+        statement: "Launch by maybe 28 January",
+        label: "unclear",
+        source: "request",
+        quote: "maybe 28 January",
+        start: 109,
+        end: 125,
+        reasons: ["Two different deadlines were mentioned."],
+        question: 'You mentioned "Launch by 15 January" and also "maybe 28 January". Which one should we follow?',
+        conflictWith: ["pt-d1"],
+        editedByUser: false,
+      },
+    ]);
+
+    const openQuestions = buildQuestions(conflictPoints);
+    const pagesQ = openQuestions.find((q) => q.topic === "pages" && q.isConflict)!;
+    const deadlineQ = openQuestions.find((q) => q.topic === "deadline" && q.isConflict)!;
+
+    const replyText = "Separate pages please. 28 January final. Text ka aap decide karo.";
+    const updated = applyClientReply({
+      replyText,
+      existingPoints: conflictPoints,
+      openQuestions,
+      aiReply: {
+        answers: [
+          {
+            questionId: pagesQ.id,
+            topic: "pages",
+            statement: "Separate pages please",
+            quote: "Separate pages please.",
+          },
+          {
+            questionId: deadlineQ.id,
+            topic: "deadline",
+            statement: "28 January final",
+            quote: "28 January final.",
+          },
+          {
+            topic: "content_text",
+            statement: "Client asks builder to decide on text",
+            quote: "Text ka aap decide karo.",
+          },
+        ],
+      },
+    });
+
+    // #2: "Launch by maybe 28 January" -> "Launch by 28 January", original quote preserved
+    const deadline = updated.points.find((p) => p.topic === "deadline");
+    expect(deadline?.label).toBe("confirmed");
+    expect(deadline?.statement).toBe("Launch by 28 January");
+    expect(deadline?.quote).toBe("maybe 28 January");
+
+    // #1b: uncoveredParts must NOT contain cut words or any of those 3 reply sentences
+    expect(updated.uncoveredParts).toHaveLength(0);
+  });
 });
 
 describe("POST /api/reply", () => {

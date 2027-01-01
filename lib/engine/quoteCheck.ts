@@ -333,10 +333,16 @@ export function runQuoteCheck(
     }
 
     let hasUncertain = false;
+    const addUncertainReason = (reason: string) => {
+      hasUncertain = true;
+      if (!reasons.some((r) => r.includes("which is uncertain."))) {
+        reasons.push(reason);
+      }
+    };
+
     const uncertainInQuote = findUncertainMatches(match.quote);
     for (const u of uncertainInQuote) {
-      hasUncertain = true;
-      if (!reasons.includes(u.reason)) reasons.push(u.reason);
+      addUncertainReason(u.reason);
     }
 
     // Rule 5b: Check the rest of the same clause and directly following phrase for UNCERTAIN words only
@@ -344,16 +350,12 @@ export function runQuoteCheck(
     const clauseText = text.slice(clauseStart, clauseEnd);
     const uncertainInClause = findUncertainMatches(clauseText);
     for (const u of uncertainInClause) {
-      hasUncertain = true;
-      if (!reasons.includes(u.reason)) reasons.push(u.reason);
+      addUncertainReason(u.reason);
     }
 
     const trailingReason = findTrailingUncertainReason(text, match.end);
     if (trailingReason) {
-      hasUncertain = true;
-      if (!reasons.includes(trailingReason)) {
-        reasons.push(trailingReason);
-      }
+      addUncertainReason(trailingReason);
     }
 
     if (hasUncertain && !question) {

@@ -55,4 +55,38 @@ describe("uncovered parts detection", () => {
     expect(uncovered[0].text).toContain("add online payment and a booking calendar");
     expect(uncovered[0].text.startsWith("and please")).toBe(false);
   });
+
+  it("Final polish #1a: strips greetings and filler ('Hi, I need a', 'please make', 'mujhe chahiye') and hides non-detail fragments", () => {
+    const text =
+      "Hi, I need a one-page website for my clinic. Please make separate Home, About and Contact pages. Mujhe chahiye.";
+    const points: Point[] = [
+      {
+        id: "pt-1",
+        topic: "pages",
+        statement: "One-page website",
+        label: "unclear",
+        source: "request",
+        quote: "one-page website for my clinic",
+        start: 13,
+        end: 43,
+        reasons: [],
+        editedByUser: false,
+      },
+      {
+        id: "pt-2",
+        topic: "pages",
+        statement: "Separate Home, About and Contact pages",
+        label: "unclear",
+        source: "request",
+        quote: "separate Home, About and Contact pages",
+        start: 57,
+        end: 97,
+        reasons: [],
+        editedByUser: false,
+      },
+    ];
+
+    const uncovered = findUncoveredParts(text, points);
+    expect(uncovered).toHaveLength(0);
+  });
 });

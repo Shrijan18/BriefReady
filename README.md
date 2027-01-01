@@ -61,7 +61,11 @@ Paste one client message into BriefReady and get:
 ## Running tests and checks
 
 - **Unit tests (Vitest):** `npm test`
-- **End-to-end browser tests (Playwright, mocked AI):** `npm run test:e2e`
+- **End-to-end browser tests (Playwright, mocked AI):**
+  ```bash
+  npx playwright install chromium
+  npm run test:e2e
+  ```
 - **Type check:** `npm run typecheck`
 - **Lint:** `npm run lint`
 - **Production build:** `npm run build`

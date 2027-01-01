@@ -1,6 +1,6 @@
 import { addMissingTopicPoints, buildQuestions } from "./checklist";
 import { applyConflictAlerts } from "./conflicts";
-import { runQuoteCheck } from "./quoteCheck";
+import { findQuoteInText, runQuoteCheck } from "./quoteCheck";
 import type {
   AIReplyResponse,
   Point,
@@ -48,6 +48,17 @@ export interface ApplyReplyOutput {
 
 const HAND_BACK_REGEX =
   /\b(?:aap\s+decide\s+karo|aap\s+dekh\s+lo|jo\s+theek\s+lage|you\s+decide|up\s+to\s+you|anything\s+is\s+fine|whichever\s+is\s+better)\b/i;
+
+const UNCERTAIN_WORDS_STRIP_REGEX =
+  /\b(?:or\s+maybe|maybe|perhaps|probably|possibly|if\s+possible|tentatively|ideally|roughly|approximately|around|shayad|lagbhag)\b/gi;
+
+function stripUncertainWords(statement: string): string {
+  return statement
+    .replace(UNCERTAIN_WORDS_STRIP_REGEX, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([.,!?])/g, "$1")
+    .trim();
+}
 
 function tokenizeWords(value: string): Set<string> {
   const tokens = value.toLowerCase().match(/[a-z0-9]+/g) ?? [];
@@ -222,6 +233,7 @@ export function applyClientReply({
             }
             chosen.label = "confirmed";
             chosen.source = "reply";
+            chosen.statement = stripUncertainWords(chosen.statement);
             chosen.replyQuote = replyPoint.quote;
             chosen.conflictWith = undefined;
             chosen.reasons = [];
@@ -286,8 +298,19 @@ export function applyClientReply({
 
   const stillUnclear = withMissing.filter((p) => p.label === "unclear").length;
   const stillMissing = withMissing.filter((p) => p.label === "missing").length;
-  const replyPoints = withConflicts.filter((p) => p.source === "reply");
-  const uncoveredParts = findUncoveredParts(replyText, replyPoints);
+
+  // Compute uncovered parts ONLY against quotes located in replyText (never original request positions)
+  const replySpans: Point[] = [];
+  for (const p of withConflicts) {
+    if (p.source !== "reply") continue;
+    const candidate = p.replyQuote ?? p.quote;
+    if (!candidate) continue;
+    const match = findQuoteInText(replyText, candidate);
+    if (match) {
+      replySpans.push({ ...p, quote: match.quote, start: match.start, end: match.end });
+    }
+  }
+  const uncoveredParts = findUncoveredParts(replyText, replySpans);
 
   return {
     points: withMissing,
