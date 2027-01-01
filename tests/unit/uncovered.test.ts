@@ -32,4 +32,27 @@ describe("uncovered parts detection", () => {
       uncovered.filter((u) => looksLikeProjectDetail(u.text)).length,
     ).toBeGreaterThanOrEqual(2);
   });
+
+  it("Part A #4: subtracts quoted parts and leaves uncovered tail clauses of >= 3 words without flagging joining words", () => {
+    const text = "I will send all the text, and please add online payment and a booking calendar";
+    const points: Point[] = [
+      {
+        id: "pt-text",
+        topic: "content_text",
+        statement: "Client will send all text",
+        label: "confirmed",
+        source: "request",
+        quote: "I will send all the text",
+        start: 0,
+        end: 24,
+        reasons: [],
+        editedByUser: false,
+      },
+    ];
+
+    const uncovered = findUncoveredParts(text, points);
+    expect(uncovered).toHaveLength(1);
+    expect(uncovered[0].text).toContain("add online payment and a booking calendar");
+    expect(uncovered[0].text.startsWith("and please")).toBe(false);
+  });
 });

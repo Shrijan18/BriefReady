@@ -455,6 +455,9 @@ describe("applyClientReply", () => {
     const pagesPts = resolved.points.filter((p) => p.topic === "pages");
     expect(pagesPts).toHaveLength(1);
     expect(pagesPts[0].label).toBe("confirmed");
+    expect(pagesPts[0].statement).toBe("One-page website");
+    expect(pagesPts[0].quote).toBe("one-page website");
+    expect(pagesPts[0].replyQuote).toBe("One page only please");
     expect(pagesPts[0].source).toBe("reply");
     expect(pagesPts[0].conflictWith).toBeUndefined();
     expect(resolved.questions.some((q) => q.isConflict)).toBe(false);
@@ -479,6 +482,87 @@ describe("applyClientReply", () => {
 
     expect(kept.points.filter((p) => p.topic === "pages")).toHaveLength(2);
     expect(kept.questions.some((q) => q.isConflict)).toBe(true);
+  });
+
+  it("Part A #2: keeps full detail of the chosen side when settling a conflict ('Separate pages')", () => {
+    const conflictPoints = addMissingTopicPoints([
+      {
+        id: "pt-one",
+        topic: "pages",
+        statement: "One-page website",
+        label: "unclear",
+        source: "request",
+        quote: "one-page website",
+        reasons: ["A one-page website conflicts with having multiple separate pages."],
+        question: 'You mentioned "one-page website" and also "separate Home, About and Contact pages". Which one should we follow?',
+        conflictWith: ["pt-sep"],
+        editedByUser: false,
+      },
+      {
+        id: "pt-sep",
+        topic: "pages",
+        statement: "Separate Home, About and Contact pages",
+        label: "unclear",
+        source: "request",
+        quote: "separate Home, About and Contact pages",
+        reasons: ["A one-page website conflicts with having multiple separate pages."],
+        question: 'You mentioned "one-page website" and also "separate Home, About and Contact pages". Which one should we follow?',
+        conflictWith: ["pt-one"],
+        editedByUser: false,
+      },
+    ]);
+
+    const openQuestions = buildQuestions(conflictPoints);
+    const conflictQ = openQuestions.find((q) => q.isConflict)!;
+
+    const resolved = applyClientReply({
+      replyText: "Separate pages",
+      existingPoints: conflictPoints,
+      openQuestions,
+      aiReply: {
+        answers: [
+          {
+            questionId: conflictQ.id,
+            topic: "pages",
+            statement: "Separate pages",
+            quote: "Separate pages",
+          },
+        ],
+      },
+    });
+
+    const pagesPts = resolved.points.filter((p) => p.topic === "pages");
+    expect(pagesPts).toHaveLength(1);
+    expect(pagesPts[0].label).toBe("confirmed");
+    expect(pagesPts[0].statement).toBe("Separate Home, About and Contact pages");
+    expect(pagesPts[0].quote).toBe("separate Home, About and Contact pages");
+    expect(pagesPts[0].replyQuote).toBe("Separate pages");
+    expect(resolved.summary.answered).toBe(1);
+  });
+
+  it("Part A #3: replies that hand the decision back keep the question open and are not counted as answered", () => {
+    const existingPoints = makeBakeryInitialPoints();
+    const openQuestions = buildQuestions(existingPoints);
+
+    for (const reply of ["aap decide karo", "jo theek lage", "you decide", "anything is fine"]) {
+      const updated = applyClientReply({
+        replyText: reply,
+        existingPoints,
+        openQuestions,
+        aiReply: {
+          answers: [
+            {
+              questionId: openQuestions[0].id,
+              topic: "style",
+              statement: reply,
+              quote: reply,
+            },
+          ],
+        },
+      });
+      expect(updated.summary.answered).toBe(0);
+      expect(updated.questions.length).toBeGreaterThanOrEqual(openQuestions.length);
+    }
   });
 });
 

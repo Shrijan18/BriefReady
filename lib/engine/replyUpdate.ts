@@ -46,6 +46,34 @@ export interface ApplyReplyOutput {
   uncoveredParts: UncoveredPart[];
 }
 
+const HAND_BACK_REGEX =
+  /\b(?:aap\s+decide\s+karo|aap\s+dekh\s+lo|jo\s+theek\s+lage|you\s+decide|up\s+to\s+you|anything\s+is\s+fine|whichever\s+is\s+better)\b/i;
+
+function tokenizeWords(value: string): Set<string> {
+  const tokens = value.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const stop = new Set(["the", "a", "an", "and", "or", "is", "are", "only", "please", "website", "site"]);
+  return new Set(tokens.filter((t) => !stop.has(t)));
+}
+
+function pickChosenConflictSide(sides: Point[], replyText: string): Point | null {
+  const replyTokens = tokenizeWords(replyText);
+  if (replyTokens.size === 0) return null;
+
+  const scored = sides.map((side) => {
+    const sideTokens = tokenizeWords(`${side.quote ?? ""} ${side.statement}`);
+    let score = 0;
+    for (const t of replyTokens) {
+      if (sideTokens.has(t)) score++;
+    }
+    return { side, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  if (scored.length === 0 || scored[0].score === 0) return null;
+  if (scored.length > 1 && scored[0].score === scored[1].score) return null;
+  return scored[0].side;
+}
+
 const SINGLE_ANSWER_TOPICS = new Set<Topic>([
   "deadline",
   "budget",
@@ -110,6 +138,11 @@ export function applyClientReply({
       ? answerMetaByQuote.get(replyPoint.quote.trim().toLowerCase())
       : undefined;
 
+    // Ignore replies that hand the decision back ("aap decide karo", "jo theek lage", etc.)
+    if (HAND_BACK_REGEX.test(`${replyPoint.quote ?? ""} ${replyPoint.statement}`)) {
+      continue;
+    }
+
     // 1. Check if it contradicts an existing Confirmed point
     const explicitContradiction = meta?.contradictsPointId
       ? updatedPoints.find(
@@ -171,20 +204,30 @@ export function applyClientReply({
     if (matchedQuestion?.pointId) {
       const targetPoint = updatedPoints.find((p) => p.id === matchedQuestion.pointId);
       if (targetPoint && targetPoint.conflictWith && targetPoint.conflictWith.length > 0) {
-        // Resolving a conflict: clear reply keeps chosen side as Confirmed and removes the other side(s);
-        // unclear reply ("whichever is better") keeps the conflict intact.
+        // Resolving a conflict: if clear and we can tell which side was chosen,
+        // keep that side's full statement & quote as Confirmed, attach replyQuote, and remove the other side.
         if (replyPoint.label === "confirmed") {
-          const idsToRemove = new Set([targetPoint.id, ...targetPoint.conflictWith]);
-          for (let idx = updatedPoints.length - 1; idx >= 0; idx--) {
-            if (idsToRemove.has(updatedPoints[idx].id)) {
-              updatedPoints.splice(idx, 1);
+          const allConflictIds = [targetPoint.id, ...targetPoint.conflictWith];
+          const conflictSides = updatedPoints.filter((p) => allConflictIds.includes(p.id));
+          const chosen = pickChosenConflictSide(
+            conflictSides,
+            `${replyPoint.quote ?? ""} ${replyPoint.statement}`,
+          );
+
+          if (chosen) {
+            for (let idx = updatedPoints.length - 1; idx >= 0; idx--) {
+              if (allConflictIds.includes(updatedPoints[idx].id) && updatedPoints[idx].id !== chosen.id) {
+                updatedPoints.splice(idx, 1);
+              }
             }
+            chosen.label = "confirmed";
+            chosen.source = "reply";
+            chosen.replyQuote = replyPoint.quote;
+            chosen.conflictWith = undefined;
+            chosen.reasons = [];
+            chosen.question = undefined;
+            answeredCount++;
           }
-          replyPoint.conflictWith = undefined;
-          replyPoint.reasons = [];
-          replyPoint.question = undefined;
-          updatedPoints.push(replyPoint);
-          answeredCount++;
         }
         continue;
       }

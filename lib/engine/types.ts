@@ -30,6 +30,7 @@ export const PointSchema = z.object({
   label: LabelSchema,
   source: SourceSchema,
   quote: z.string().optional(),
+  replyQuote: z.string().optional(),
   start: z.number().int().nonnegative().optional(),
   end: z.number().int().nonnegative().optional(),
   reasons: z.array(z.string()),

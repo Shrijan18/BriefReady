@@ -358,4 +358,20 @@ describe("enforceConfirmedHasQuote", () => {
     expect(guarded.find((p) => p.id === "2")?.label).toBe("unclear");
     expect(guarded.find((p) => p.id === "3")?.label).toBe("unclear");
   });
+
+  it("Part A #1: marks 'Budget 20000 ke aas paas hai' as Unclear and asks for exact budget", () => {
+    const text = "Budget 20000 ke aas paas hai.";
+    const suggested: AISuggestedPoint[] = [
+      {
+        topic: "budget",
+        statement: "Budget is around 20000.",
+        quote: "Budget 20000 ke aas paas hai.",
+      },
+    ];
+
+    const points = runQuoteCheck(text, suggested);
+    const budget = points.find((p) => p.topic === "budget");
+    expect(budget?.label).toBe("unclear");
+    expect(budget?.question).toBe("What budget have you set for this project?");
+  });
 });

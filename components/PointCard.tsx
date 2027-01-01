@@ -299,6 +299,12 @@ export function PointCard({
             <p className="text-xs text-slate-600">Client wrote: &ldquo;{point.quote}&rdquo;</p>
           ) : null}
 
+          {point.replyQuote && (
+            <p className="text-xs text-indigo-800">
+              Client replied: &ldquo;{point.replyQuote}&rdquo;
+            </p>
+          )}
+
           {point.reasons.length > 0 && (
             <ul className="space-y-0.5 text-xs text-amber-900">
               {point.reasons.map((reason) => (
