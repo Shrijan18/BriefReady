@@ -1,36 +1,84 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BriefReady
 
-## Getting Started
+Turn a vague client message into an editable project brief, a deliverables checklist, and a short list of questions — with nothing guessed or invented.
 
-First, run the development server:
+**Live site:** https://brief-ready-sigma-opal.vercel.app/
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+![BriefReady screenshot](docs/screenshot.png)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## What it does
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Freelancers and small teams often receive website requests by WhatsApp or email that leave out key details like deadlines, who writes the text, or who approves the site. If you guess, you and the client expect different things.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Paste one client message into BriefReady and get:
+- **Side-by-side review:** Click any extracted point to highlight the client's exact words in the original message.
+- **Strict labels:** Every point is labelled **Confirmed**, **Unclear** (with a plain-English reason), or **Missing** (`To be confirmed`). Our own rules engine in code decides every label — no matching quote means no Confirmed label.
+- **Deliverables checklist:** Built only from Confirmed points, using empty boxes (`☐`), with rejected pages/features separated under **Not included**.
+- **Client questions:** Sorted by priority (conflicts first), ready to copy for WhatsApp or email.
+- **Client reply update:** Paste the client's follow-up reply later to update open items, resolve conflicts, and keep your own edits safe (with **Undo**).
+- **Hinglish & conflict alerts:** Works with mixed Hindi-English messages in Latin script, and flags contradictions (such as asking for a one-page site and separate pages).
 
-## Learn More
+## Setup steps
 
-To learn more about Next.js, take a look at the following resources:
+1. **Clone the repository and install dependencies:**
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+   ```bash
+   git clone https://github.com/Shrijan18/BriefReady.git
+   cd BriefReady
+   npm install
+   ```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+2. **Create your local environment file:**
 
-## Deploy on Vercel
+   ```bash
+   cp .env.example .env.local
+   ```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+   Open `.env.local` and set your Gemini API key:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+   ```env
+   GEMINI_API_KEY=your_gemini_api_key_here
+   GEMINI_MODEL=gemini-3.5-flash-lite
+   GEMINI_FALLBACK_MODEL=gemini-3.8-flash
+   ```
+
+3. **Start the app:**
+
+   ```bash
+   npm run dev
+   ```
+
+   Open `http://localhost:3000` in your browser.
+
+## Environment variables
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Server-only Google Gemini API key (required for AI review; without it, the app runs in basic mode) | *(none)* |
+| `GEMINI_MODEL` | Primary Gemini model | `gemini-3.5-flash-lite` |
+| `GEMINI_FALLBACK_MODEL` | Fallback Gemini model if primary fails or times out | `gemini-3.8-flash` |
+
+## Running tests and checks
+
+- **Unit tests (Vitest):** `npm test`
+- **End-to-end browser tests (Playwright, mocked AI):** `npm run test:e2e`
+- **Type check:** `npm run typecheck`
+- **Lint:** `npm run lint`
+- **Production build:** `npm run build`
+- **20-request evaluation script (real AI):** `npm run eval` (see [docs/EVAL-GUIDE.md](docs/EVAL-GUIDE.md))
+
+## Project structure
+
+- `app/` — Next.js App Router pages (`/`, `/how-it-works`) and API routes (`/api/analyse`, `/api/reply`)
+- `components/` — React UI components (`BriefReadyApp`, `PointCard`, `OriginalMessagePanel`, `Header`)
+- `lib/engine/` — Pure TypeScript rules engine (no React, network, or env access): redaction, lexicon, quote check, conflict alerts, checklist, uncovered-text check, basic mode, reply update
+- `lib/ai/` — Server-only `@google/genai` client with structured JSON output, retry, and 25-second total budget
+- `tests/unit/` — Vitest unit tests
+- `tests/e2e/` — Playwright browser tests
+- `tests/eval/` — 20-request evaluation dataset
+- `docs/` — Specification, architecture, features, changes, testing, roadmap, and evaluation guide
+
+## Tools and AI assistance used
+
+- Built with Next.js (App Router), TypeScript, Tailwind CSS, Zod, `@google/genai`, Vitest, and Playwright, hosted on Vercel.
+- **Transparency note:** The code was written with **Google Antigravity**, and **Claude** helped with planning, reviews, and testing.
