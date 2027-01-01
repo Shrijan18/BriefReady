@@ -3,120 +3,345 @@
     "id": "en-01",
     "category": "english",
     "text": "Hi, need a modern website for my bakery. Home, menu and contact page. Should have a WhatsApp order button. I'll send photos. Need it ASAP, before Diwali if possible.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "content_text",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "en-02",
     "category": "english",
     "text": "Good morning! I run a small gym. Website should have 5 pages including a trainers page and a contact page, no online payment. Maybe a blog. My budget is 25000-30000. Site must be live by 20 January. We will not write the text, you have to do it. Need a nice logo too.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "pages",
+      "features",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "audience"
+    ]
   },
   {
     "id": "en-03",
     "category": "english",
     "text": "Looking for a clean website for my dental clinic. Patients should be able to book appointments online. I have the clinic photos ready.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "pages",
+      "content_text",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget"
+    ]
   },
   {
     "id": "en-04",
     "category": "english",
     "text": "We need a simple portfolio site for our architecture studio. About, projects, and contact pages. Needs to look premium.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "features",
+      "content_text",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "en-05",
     "category": "english",
     "text": "Hi, I want an e-commerce store for handmade candles. Cart and UPI payment needed. Budget around 40000. Launch next month if possible.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "pages",
+      "content_text",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "en-06",
     "category": "english",
     "text": "Need a landing page for our new accounting software. Should have a demo booking form and pricing section. We will provide all the text.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "en-07",
     "category": "english",
     "text": "Hello, I teach yoga online and need a website with class timings, testimonials, and a contact form. Domain is already registered.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "pages",
+      "content_text",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "en-08",
     "category": "english",
     "text": "Can you build a website for our family restaurant? Menu, gallery, and table reservation form. No delivery feature needed. Need it quickly.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "pages",
+      "content_text",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "en-09",
     "category": "english",
     "text": "Want an attractive site for my photography business. Portfolio gallery and inquiry form. Not sure about the pages yet.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "pages",
+      "content_text",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "en-10",
     "category": "english",
     "text": "We are a local NGO needing a website for donations and volunteer signups. Live by 10 February. Our director will approve the final site.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "pages",
+      "content_text",
+      "content_images",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "hi-01",
     "category": "hinglish",
     "text": "Bhai ek simple sa website chahiye mere coaching classes ke liye. Home, courses, fees aur contact page chahiye. Photos main bhej dunga. Shayad online admission form bhi chahiye, jaldi bana do.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "features",
+      "content_text",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "hi-02",
     "category": "hinglish",
     "text": "Meri bakery ke liye website chahiye. Home aur menu page chahiye. Online payment nahi chahiye. Text aap likh dena.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "features",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "hi-03",
     "category": "hinglish",
     "text": "Dukaan ke liye website banwani hai. Home, products aur contact page. Budget baad mein batata hu. 25 January tak live chahiye.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "features",
+      "content_text",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "hi-04",
     "category": "hinglish",
     "text": "Clinic ke liye accha sa site chahiye. Appointment booking form lagana hai. Lagbhag 4 pages honge.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "pages",
+      "content_text",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "hi-05",
     "category": "hinglish",
     "text": "Mera portfolio site banana hai. About aur projects page chahiye. Domain already hai. Dark mode agar possible ho.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "features",
+      "content_text",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "hi-06",
     "category": "hinglish",
     "text": "Salon ke liye website chahiye. Services, gallery aur contact page. WhatsApp booking button lagana hai. Photos main bhej dunga.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "content_text",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "hi-07",
     "category": "hinglish",
     "text": "Real estate business ke liye modern site chahiye. Properties list aur contact form. Hosting abhi nahi li hai. Budget 20000 ke aas paas.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "pages",
+      "content_text",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "cf-01",
     "category": "conflict",
     "text": "Hi, I need a one-page website for my clinic. Please make separate Home, About and Contact pages. Launch by 15 January, or maybe 28 January. I will send all the text, and please write the website text for us too.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "pages",
+      "features",
+      "content_text",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "cf-02",
     "category": "conflict",
     "text": "We want a single-page site for our cafe. It should have a Home page, Menu page, and Contact page. Must go live on 5 February, actually 20 February is our launch date.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "pages",
+      "features",
+      "content_text",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   },
   {
     "id": "cf-03",
     "category": "conflict",
     "text": "Need a website for my law firm. I will write all the page content myself. Also please write the full text for every page. Launch by 1 March, or 15 March.",
-    "expectedGaps": []
+    "expectedGaps": [
+      "deadline",
+      "pages",
+      "features",
+      "content_text",
+      "content_images",
+      "approver",
+      "definition_of_done",
+      "domain",
+      "hosting",
+      "style",
+      "budget",
+      "audience"
+    ]
   }
 ]
